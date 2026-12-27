@@ -12,6 +12,12 @@ These GPL-3.0-only apps are v2 recipients. Use a test relay and disposable data 
 4. Compare the device signing key shown on the phone with the claim on the source. Confirm there before the offer expires. Repeat for additional sources or relays.
 5. Keep the app open. Check the local name, origin, prompt and deadline. Approving or sending requires enrolled biometrics. Denying sends false and cancelling private input sends null. The app clears private input on backgrounding. An unanswered request can return while valid. If delivery is uncertain, request a fresh interaction.
 
+### Android on a private LAN
+
+The Java source can sign a self-signed TLS leaf into the pairing offer with `tlsLeaf` (base64url DER). This Android build checks validity, the self-signature and the hostname and uses a separate trust store for that pairing. Verify the displayed SHA-256 fingerprint against the trusted source before allowing pairing. Use a non-CA server certificate with a matching IP or DNS subject alternative name, up to 900 bytes of DER. Re-pair when replacing this certificate. iOS currently requires normal system trust.
+
+See [Maverick SSH MCP setup](https://github.com/jadaptive-ltd/maverick-ssh-mcp/blob/44c5b1f/docs/SECURE-RELAY.md) for the command-line options and Docker Compose configuration.
+
 ## Remove or replace a device
 
 **Remove** deletes the local pairing and attempts signed channel revocation. If offline, disable the channel at the relay and remove the source pin. For a lost phone, disable its registered identities at each relay, remove the corresponding pins and pair again. A new installation cannot recover the old keys from the relay.
