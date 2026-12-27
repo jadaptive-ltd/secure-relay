@@ -1,0 +1,95 @@
+const fastify = require("fastify");
+const { readFileSync } = require("node:fs");
+const { createPublicKey, verify } = require("node:crypto");
+const { createRelay, uuid, socketPath, maxBody } = require("./services/secureRelay");
+
+function origin(value) {
+  const url = new URL(value);
+  if (url.protocol !== "https:" || url.origin !== value) throw Error("Expected HTTPS origin");
+  return url;
+}
+
+function server({control, browser, provider, https}) {
+  const api = origin(control), ui = origin(browser);
+  if (api.hostname === ui.hostname || !https?.key || !https.cert) throw Error("Separate HTTPS hosts required");
+  const app = fastify({ https, bodyLimit: maxBody });
+  const relay = createRelay({
+    origin: browser,
+    authenticate: id => provider.authenticate(id),
+    permits: id => provider.permits(id)
+  });
+  const prefix = "/api/v1/secure-relay/";
+  const bundle = readFileSync(__dirname + "/../dist/secure-relay.js");
+  const page = readFileSync(__dirname + "/index.html");
+  const css = readFileSync(__dirname + "/style.css");
+  app.setErrorHandler((err, req, reply) => reply.code(err.statusCode || 500).send());
+  app.setNotFoundHandler((req, reply) => reply.code(404).send());
+  app.addHook("onRequest", async (req, reply) => {
+    reply.header("Cache-Control","no-store").header("Referrer-Policy","no-referrer")
+      .header("X-Content-Type-Options","nosniff")
+      .header("Content-Security-Policy","default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'");
+    const isApi = req.routeOptions.url?.startsWith(prefix);
+    if (req.headers.host !== (isApi ? api.host : ui.host)) return reply.code(404).send();
+    if (!relay.limit((isApi ? "api:" : "ui:")+req.ip, isApi ? 60 : 180))
+      return reply.code(429).send();
+  });
+  app.post(prefix+"enrol", {bodyLimit:2048}, async (req, reply) => {
+    const {instanceId,publicKey,proof} = req.body || {};
+    const bearer = /^Bearer ([A-Za-z0-9_-]{20,512})$/.exec(req.headers.authorization || "");
+    if (!bearer || typeof instanceId !== "string" || !uuid.test(instanceId) ||
+        typeof publicKey !== "string" || !/^[A-Za-z0-9_-]{59}$/.test(publicKey) ||
+        typeof proof !== "string" || !/^[A-Za-z0-9_-]{86}$/.test(proof)) return reply.code(400).send();
+    let key;
+    try {
+      key = createPublicKey({key:Buffer.from(publicKey,"base64url"),format:"der",type:"spki"});
+    } catch { return reply.code(400).send(); }
+    const payload = Buffer.from(["jadaptive.secure-relay.enrol.v1",instanceId,publicKey].join("\n"));
+    if (key.asymmetricKeyType !== "ed25519" || !verify(null,payload,key,Buffer.from(proof,"base64url")) ||
+        !await provider.enrol(instanceId,publicKey,bearer[1])) return reply.code(403).send();
+    return reply.code(204).send();
+  });
+  app.post(prefix+"challenge", async (req,reply) => {
+    const challenge = await relay.challenge(req.body?.instanceId);
+    return challenge ? {challenge} : reply.code(403).send();
+  });
+  app.post(prefix+"ticket", async (req,reply) => {
+    const {instanceId,challenge,signature} = req.body || {};
+    const ticket = await relay.issue(instanceId,challenge,signature);
+    return ticket ? {ticket} : reply.code(403).send();
+  });
+  app.server.on("upgrade",(req,socket,head) => {
+    if (req.headers.host !== api.host || req.url !== socketPath || req.headers.origin ||
+        !relay.limit("upgrade:"+socket.remoteAddress,60)) return socket.destroy();
+    relay.upgrade(req,socket,head).catch(() => socket.destroy());
+  });
+  app.addHook("preClose", async () => relay.close());
+  app.get("/secure-relay.js",async (_,reply) => reply.type("application/javascript").send(bundle));
+  app.get("/style.css",async (_,reply) => reply.type("text/css").send(css));
+  async function guard(req,reply) {
+    const id = relay.owner(req.params.token);
+    if (!id) return reply.code(404).send();
+    if (!await provider.authorize(id,req.headers.authorization))
+      return reply.header("WWW-Authenticate",'Basic realm="Secure Relay"').code(401).send();
+  }
+  app.get("/s/:token",{preHandler:guard}, async (_,reply) => reply.type("text/html").send(page));
+  app.get("/s/:token/form",{preHandler:guard}, async req => relay.view(req.params.token));
+  app.post("/s/:token/response",{preHandler:guard}, async (req,reply) => {
+    if (req.headers.origin !== browser || req.headers["content-type"] !== "application/json")
+      return reply.code(403).send();
+    if (!relay.limit("submit:"+req.ip,30)) return reply.code(429).send();
+    const status = await relay.submit(req.params.token,req.body);
+    return reply.code(status === "bad" ? 400 : status === "pending" ? 202 : 409).send({status});
+  });
+  return app;
+}
+
+module.exports = { server };
+if (require.main === module) {
+  process.umask(0o077);
+  const env = process.env;
+  const provider = require("./local").local(env.RELAY_DB || "/data/relay.db");
+  const app = server({provider,control:env.CONTROL_ORIGIN,browser:env.BROWSER_ORIGIN,
+    https:{key:readFileSync(env.TLS_KEY),cert:readFileSync(env.TLS_CERT)}});
+  app.listen({host:env.RELAY_HOST || "127.0.0.1",port:8443}).then(() => console.log("Relay listening on 8443"));
+  process.once("SIGTERM",async () => { await app.close(); provider.close(); });
+}

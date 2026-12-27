@@ -1,0 +1,8 @@
+body{background:#102334;color:#e8f4ff;font:1rem/1.55 system-ui;margin:0}
+main{max-width:32rem;margin:8vh auto;padding:2rem;overflow-wrap:anywhere}
+main>strong,a{color:#75e4d2}h1{line-height:1.2}#description{white-space:pre-wrap}
+input,button{box-sizing:border-box;font:inherit;border:0;border-radius:.45rem;padding:.75rem}
+input,label{display:block;width:100%;margin:.5rem 0 1rem}
+button{background:#75e4d2;color:#102334;cursor:pointer;font-weight:600}
+button[data-type=danger]{background:#ffc4bb}.relay-actions{display:flex;gap:.75rem;flex-wrap:wrap}
+button:disabled{opacity:.6}

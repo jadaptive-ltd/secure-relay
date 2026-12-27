@@ -1,0 +1,21 @@
+{
+  "name": "@jadaptive/secure-relay",
+  "version": "0.1.0",
+  "private": true,
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "build": "esbuild src/secureRelay/browser.mjs --bundle --minify --target=es2022 --outfile=dist/secure-relay.js",
+    "test": "npm run build && node --test",
+    "start": "node src/server.js"
+  },
+  "dependencies": {
+    "@noble/post-quantum": "0.7.1",
+    "ws": "8.23.1",
+    "fastify": "^5.12.10"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

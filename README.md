@@ -1,1 +1,62 @@
-# secure-relay
+# Secure Relay
+
+A self-hosted service for sending structured requests to a browser and returning encrypted responses to the requesting application. The source connects outbound over WSS. No Jadaptive account or external identity service is required.
+
+**Phase 1 development preview.** This branch implements a single-process v1 relay. Review the [milestones](https://github.com/jadaptive-ltd/secure-relay/milestones) before deploying. No licence has been selected for distribution yet.
+
+## Run locally
+
+Use Node.js 24 with npm and OpenSSL 3 or later on PATH. Run `npm ci` and `npm test`. The tests generate temporary TLS material and use loopback connections. Run `npm run build` after browser changes.
+
+## Docker
+
+Build from this checkout. Configure two distinct hostnames pointing to the same service, with a trusted certificate covering both. The example binds to loopback for testing. Adjust DNS, firewall and TLS passthrough for a remote deployment. Preserve Host and WebSocket upgrade headers. Keep URL paths, headers, bodies and CLI secrets out of logs.
+
+```sh
+docker build -t secure-relay:phase1 .
+docker run -d --name relay -p 127.0.0.1:8443:8443 \
+  -v relay-data:/data -v "$PWD/tls:/tls:ro" \
+  -e CONTROL_ORIGIN=https://control.example.org:8443 \
+  -e BROWSER_ORIGIN=https://relay.example.org:8443 \
+  -e TLS_KEY=/tls/key.pem -e TLS_CERT=/tls/fullchain.pem \
+  secure-relay:phase1
+```
+
+UID 1000 needs read access to the TLS files and write access to the private data volume. Keep TLS material outside source control. The standalone process reads the same environment variables with optional RELAY_DB and RELAY_HOST overrides. It listens on port 8443.
+
+## Register a source and browser recipient
+
+Source enrolment starts closed. Use a fresh source UUID and a private administrator terminal. The invite command prints a single-use secret valid for five minutes. Deliver it privately to that source.
+
+```sh
+SOURCE_ID=$(uuidgen)
+echo "$SOURCE_ID"
+docker exec relay node src/admin.js registration open
+docker exec relay node src/admin.js invite "$SOURCE_ID"
+```
+
+Use the reference client in `src/secureRelay/client.mjs`. Create a persistent Ed25519 key pair on the source, instantiate RelayClient with the control origin, exact UUID and key pair, then call enrol once with the invitation. Store the private key securely. Subsequent connections use connect with a message handler. See `test/standalone.test.js` for an executable interaction.
+
+After successful enrolment, close registration and add the intended browser recipient.
+
+```sh
+docker exec relay node src/admin.js registration close
+docker exec relay node src/admin.js recipient "$SOURCE_ID" alice
+```
+
+Closing registration invalidates all unused source invitations. Existing sources can reconnect. The recipient command prints a random password once. Give it privately to Alice. Open the interaction URL from the source and use Alice's credentials at the browser's HTTP Basic prompt over TLS. Browsers can cache credentials, so use a dedicated browser profile and avoid shared sessions.
+
+Each username belongs to one source. All registered recipients for that source can answer any of its requests if they have the link. Use one recipient per source when individual isolation is needed. Profile-targeted requests are rejected until a routing provider is available. Native device registration and pairing are separate future milestones.
+
+```sh
+docker exec relay node src/admin.js remove alice
+docker exec relay node src/admin.js revoke "$SOURCE_ID"
+```
+
+Revocation denies future access checks. Re-enrol with a fresh UUID. SQLite persists registrations and hashed credentials. Requests and tickets live in memory and are lost on restart. Stop the container before taking a consistent volume backup. Protect backups like the live registry.
+
+## Trust boundary
+
+The relay sees the request form and serves browser code. Use a trusted operator and source. The browser encrypts responses for the source, but a compromised server could replace browser code. This version does not provide independently verified endpoint pairing. Never treat a request link alone as proof of origin.
+
+The server accepts an injected provider with enrol, authenticate, permits and authorize methods. The local implementation uses SQLite. Challenge and ticket lifetimes are 30 seconds each. Requests last 5–300 seconds. The protocol does not forward arbitrary network connections.
