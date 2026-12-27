@@ -10,7 +10,7 @@ function origin(value) {
   return url;
 }
 
-function server({control, browser, provider, https}) {
+function server({control, browser, provider, https, external}) {
   const api = origin(control), ui = origin(browser);
   if (api.hostname === ui.hostname || !https?.key || !https.cert) throw Error("Separate HTTPS hosts required");
   const app = fastify({ https, bodyLimit: maxBody });
@@ -29,11 +29,12 @@ function server({control, browser, provider, https}) {
     reply.header("Cache-Control","no-store").header("Referrer-Policy","no-referrer")
       .header("X-Content-Type-Options","nosniff")
       .header("Content-Security-Policy","default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'");
-    const isApi = req.routeOptions.url?.startsWith(prefix);
+    const isApi = req.routeOptions.url?.startsWith(prefix) || req.routeOptions.url === "/api/v2/secure-relay";
     if (req.headers.host !== (isApi ? api.host : ui.host)) return reply.code(404).send();
     if (!relay.limit((isApi ? "api:" : "ui:")+req.ip, isApi ? 60 : 180))
       return reply.code(429).send();
   });
+  require("./v2/server").install(app,control,provider.v2,external);
   app.post(prefix+"enrol", {bodyLimit:2048}, async (req, reply) => {
     const {instanceId,publicKey,proof} = req.body || {};
     const bearer = /^Bearer ([A-Za-z0-9_-]{20,512})$/.exec(req.headers.authorization || "");

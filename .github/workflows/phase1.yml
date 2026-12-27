@@ -22,5 +22,15 @@ jobs:
       - run: npm test
       - run: npx playwright install --with-deps --only-shell chromium firefox webkit
       - run: npm run integration
-      - run: docker build -t secure-relay:phase1 .
+      - run: docker build -t secure-relay:phase1 -t secure-relay:phase2 .
       - run: sh integration/docker.sh
+      - run: npm run paired
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: secure-relay-java-sdk
+          if-no-files-found: error
+          path: |
+            sdk-java/target/secure-relay-client-*.jar
+            sdk-java/pom.xml
+            sdk-java/LICENSE
+            sdk-java/src/main/

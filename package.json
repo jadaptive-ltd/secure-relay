@@ -10,11 +10,14 @@
     "build": "esbuild src/secureRelay/browser.mjs --bundle --minify --target=es2022 --outfile=dist/secure-relay.js",
     "test": "npm run build && node --test",
     "start": "node src/server.js",
-    "integration": "npm run build && node --test integration/browser.cjs"
+    "integration": "npm run build && node --test integration/browser.cjs",
+    "paired": "mvn -B -f sdk-java/pom.xml package dependency:build-classpath -Dmdep.outputFile=target/cp && node --test integration/paired.cjs"
   },
   "dependencies": {
     "@noble/post-quantum": "0.7.1",
     "fastify": "^5.12.10",
+    "jose": "6.3.1",
+    "qrcode": "1.5.4",
     "ws": "8.23.1"
   },
   "devDependencies": {

@@ -5,3 +5,4 @@ dist/
 *.key
 .env
 .DS_Store
+/sdk-java/target/

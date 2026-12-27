@@ -3,10 +3,14 @@ process.umask(0o077);
 const registry = require("./local").local(process.env.RELAY_DB || "/data/relay.db");
 const [action,id,name] = process.argv.slice(2);
 try {
-  if (action === "registration" && ["open","close"].includes(id)) registry.registration(id === "open");
+  if (action === "policy") registry.v2.configure(id,name);
+  else if (action === "issue") console.log(registry.v2.invite(id));
+  else if (action === "disable") registry.v2.revoke(id);
+  else if (action === "list") console.log(JSON.stringify(registry.v2.list(),null,2));
+  else if (action === "registration" && ["open","close"].includes(id)) registry.registration(id === "open");
   else if (action === "invite") console.log(registry.invite(id));
   else if (action === "recipient") console.log(registry.recipient(id,name));
   else if (action === "remove") registry.remove(id);
   else if (action === "revoke") registry.revoke(id);
-  else throw Error("Use registration open|close, invite UUID, recipient UUID NAME, remove NAME or revoke UUID");
+  else throw Error("Use policy ROLE MODE, issue ROLE, disable SIGN_OR_CHANNEL, list, registration open|close, invite UUID, recipient UUID NAME, remove NAME or revoke UUID");
 } finally { registry.close(); }

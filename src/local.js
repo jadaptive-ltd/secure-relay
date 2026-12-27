@@ -18,6 +18,7 @@ function local(path, now = Date.now) {
   `);
   const active = db.prepare("SELECT key FROM sources WHERE id=? AND revoked=0 AND key IS NOT NULL");
   return {
+    v2: require("./v2/registry").registry(db,now),
     close: () => db.close(),
     registration(enabled) {
       db.exec("BEGIN IMMEDIATE");
