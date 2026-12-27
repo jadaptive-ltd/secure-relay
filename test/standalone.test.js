@@ -2,12 +2,12 @@
 const {test} = require("node:test");
 const assert = require("node:assert/strict");
 const {randomUUID,generateKeyPairSync,randomBytes} = require("node:crypto");
-const {execFileSync} = require("node:child_process");
-const {mkdtempSync,readFileSync,rmSync} = require("node:fs");
+
+const {mkdtempSync,rmSync} = require("node:fs");
 const {tmpdir} = require("node:os");
 const {once} = require("node:events");
 const {local} = require("../src/local");
-const {server} = require("../src/server");
+
 
 test("local registration is closed by default and invitations cannot survive lockdown", t => {
   const dir = mkdtempSync(tmpdir()+"/relay-");
@@ -36,30 +36,22 @@ test("local registration is closed by default and invitations cannot survive loc
 test("HTTPS enrolment, WSS and a registered browser exchange an encrypted response", {timeout:15000}, async t => {
   const { RelayClient } = await import("../src/secureRelay/client.mjs");
   const { generate,encrypt,decrypt,encode,suite } = await import("../src/secureRelay/crypto.mjs");
-  const dir = mkdtempSync(tmpdir()+"/relay-");
-  t.after(()=>rmSync(dir,{recursive:true,force:true}));
-  execFileSync("openssl",["req","-x509","-newkey","rsa:2048","-nodes","-days","1",
-    "-keyout","key","-out","cert","-subj","/CN=localhost","-addext","subjectAltName=DNS:localhost,IP:127.0.0.1"],
-    {cwd:dir,stdio:"ignore"});
-  const https = {key:readFileSync(dir+"/key"),cert:readFileSync(dir+"/cert")};
-  require("node:tls").setDefaultCACertificates([https.cert.toString()]);
-  const probe = require("node:net").createServer().listen(0,"127.0.0.1");
-  await once(probe,"listening");
-  const port = probe.address().port;
-  probe.close();
-  await once(probe,"close");
-  const control = "https://127.0.0.1:"+port, browser = "https://localhost:"+port;
-  const provider = local(":memory:");
-  const app = server({control,browser,provider,https});
-  await app.listen({host:"127.0.0.1",port});
+  const {control,browser,provider} = await require("../integration/fixture.cjs")(t);
   const id = randomUUID();
   const client = new RelayClient(control,id,generateKeyPairSync("ed25519"));
-  t.after(async()=>{client.close();await app.close();provider.close()});
+  t.after(()=>client.close());
   provider.registration(true);
   const invitation = provider.invite(id);
   await client.enrol(invitation);
   await assert.rejects(client.enrol(invitation),/403/);
+  const substitute = new RelayClient(control,id,generateKeyPairSync("ed25519"));
+  await assert.rejects(substitute.enrol(invitation),/403/);
+  await assert.rejects(substitute.connect(()=>{}),/403/);
+  const other = randomUUID();
+  const peer = new RelayClient(control,other,generateKeyPairSync("ed25519"));
+  await peer.enrol(provider.invite(other));
   provider.registration(false);
+  const wrong = "Basic "+Buffer.from("bob:"+provider.recipient(other,"bob")).toString("base64");
   const password = provider.recipient(id,"alice");
   const authorization = "Basic "+Buffer.from("alice:"+password).toString("base64");
   const events = new (require("node:events").EventEmitter)();
@@ -80,6 +72,12 @@ test("HTTPS enrolment, WSS and a registered browser exchange an encrypted respon
   assert.equal((await fetch(url,{headers:{authorization}})).status,200);
   const view = await (await fetch(url+"/form",{headers:{authorization}})).json();
   const body = JSON.stringify(await encrypt(view.id,view.form,{value:"example"}));
+  for (const suffix of ["","/form","/response"]) {
+    const options = suffix === "/response" ? {method:"POST",body} : {};
+    const result = await fetch(url+suffix,{...options,headers:{origin:browser,
+      authorization:wrong,"content-type":"application/json"}});
+    assert.equal(result.status,401);
+  }
   const post = origin => fetch(url+"/response",{method:"POST",headers:{authorization,origin,"content-type":"application/json"},body});
   assert.equal((await post(control)).status,403);
   const received = next("submission");
@@ -87,4 +85,26 @@ test("HTTPS enrolment, WSS and a registered browser exchange an encrypted respon
   assert.deepEqual(await decrypt(view.id,form,await received,pair.secretKey),{value:"example"});
   provider.remove("alice");
   assert.equal((await fetch(url+"/form",{headers:{authorization}})).status,401);
+  const closed = once(client.socket,"close");
+  provider.revoke(id);
+  client.send({...request,id:"after-revoke"});
+  assert.equal((await closed)[0],1008);
+  await assert.rejects(client.connect(()=>{}),/403/);
+  assert.equal((await fetch(url+"/form",{headers:{authorization}})).status,401);
+});
+
+test("expired invitations cannot enrol and the UUID can be invited again",t=>{
+  let time = 0;
+  const db = local(":memory:",()=>time);
+  t.after(()=>db.close());
+  const id = randomUUID();
+  db.registration(true);
+  const first = db.invite(id);
+  assert.throws(()=>db.invite(id));
+  time = 300000;
+  assert.equal(db.enrol(id,"key",first),false);
+  const next = db.invite(id);
+  assert.equal(db.enrol(id,"key",first),false);
+  assert.equal(db.enrol(id,"key",next),true);
+  assert.throws(()=>db.invite(id));
 });

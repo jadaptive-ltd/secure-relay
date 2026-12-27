@@ -9,14 +9,16 @@
   "scripts": {
     "build": "esbuild src/secureRelay/browser.mjs --bundle --minify --target=es2022 --outfile=dist/secure-relay.js",
     "test": "npm run build && node --test",
-    "start": "node src/server.js"
+    "start": "node src/server.js",
+    "integration": "npm run build && node --test integration/browser.cjs"
   },
   "dependencies": {
     "@noble/post-quantum": "0.7.1",
-    "ws": "8.23.1",
-    "fastify": "^5.12.10"
+    "fastify": "^5.12.10",
+    "ws": "8.23.1"
   },
   "devDependencies": {
-    "esbuild": "0.28.2"
+    "esbuild": "0.28.2",
+    "playwright": "1.66.1"
   }
 }

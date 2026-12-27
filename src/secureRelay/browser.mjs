@@ -61,7 +61,6 @@ function update(result) {
   description.textContent = result.form.description;
   status.textContent = retry ? "The instance requested another response." : "";
   form.replaceChildren();
-  description.style.whiteSpace = "pre-line";
   for (const link of result.form.links || []) {
     const url = new URL(link.url);
     if (url.protocol !== "https:" || url.username || url.password) continue;
@@ -133,6 +132,9 @@ async function poll() {
     return result.status;
   } catch {
     if (attempt !== generation) return;
+    form.replaceChildren();
+    form.hidden = true;
+    current = null;
     status.textContent = "Could not check the request. Refresh to try again.";
   }
 }

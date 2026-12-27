@@ -26,7 +26,7 @@ function plainText(value, max) {
 
 function safeForm(form) {
   if (!form || !plainText(form.title, 120) || !plainText(form.description, 2048)
-      || !encode(form.publicKey, 1216) || !capability.test(form.challenge)
+      || !encode(form.publicKey, 1216) || typeof form.challenge !== "string" || !capability.test(form.challenge)
       || !Array.isArray(form.fields) || form.fields.length > 8) return null;
   const fields = [];
   const idPattern = /^[a-z][a-z0-9_-]{0,31}$/;
@@ -204,7 +204,7 @@ function createRelay({ origin, authenticate, permits, logger, mobile, clock = Da
 
   async function handle(client, message) {
     if (!message || typeof message.id !== "string" || !/^[a-zA-Z0-9_-]{1,64}$/.test(message.id)) return client.close(1008);
-    if (message.type === "share" && !await permits(client.instanceId)) return client.close(1008);
+    if (!await permits(client.instanceId)) return client.close(1008);
     if (clients.get(client.instanceId) !== client || client.readyState !== WebSocket.OPEN) return;
     const owned = [...shares.values()].filter((share) => share.client === client && share.id === message.id);
     if (message.type === "share") {
@@ -324,7 +324,7 @@ function createRelay({ origin, authenticate, permits, logger, mobile, clock = Da
       const share = lookup(token);
       if (!share) return null;
       state(share);
-      return share.status === "expired" && share.expires <= clock() ? null : share.client.instanceId;
+      return share.client.instanceId;
     },
     async view(token) {
       const share = lookup(token);
