@@ -188,7 +188,10 @@ class MainActivity:FragmentActivity() {
                     Text(t.prompt)
                     Text("Expires in "+maxOf(0,(t.exp-now)/1000)+"s",color=muted)
                     if(t.kind=="input")OutlinedTextField(secret,{secret=it.take(512)},singleLine=true,
-                        label={Text("Private response")},visualTransformation=PasswordVisualTransformation())
+                        label={Text("Private response")},keyboardOptions=androidx.compose.foundation.text.KeyboardOptions(
+                            keyboardType=androidx.compose.ui.text.input.KeyboardType.Password,
+                            autoCorrectEnabled=false),
+                        visualTransformation=PasswordVisualTransformation())
                     Button(enabled=!busy && (t.kind=="approval" || secret.isNotEmpty()),onClick={
                         authenticate { reply(if(t.kind=="input")secret else true) }
                     },modifier=Modifier.fillMaxWidth()) {
