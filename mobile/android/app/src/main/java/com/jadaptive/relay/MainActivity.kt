@@ -96,7 +96,7 @@ class MainActivity:FragmentActivity() {
                         val client=vault.client(p)
                         post(p,client.packet("poll"))?.let{client.open(it)}
                     }
-                    if(t!=null && active && offer==null && t.exp>System.currentTimeMillis() && vault.consume(t))task=t
+                    if(t!=null && active && offer==null && t.exp>System.currentTimeMillis() && vault.available(t))task=t
                 } catch(e:CancellationException){throw e}
                 catch(_:Exception) {message="Cannot reach or verify "+p.name+". If keys were lost, remove and pair again."}
             }
@@ -173,7 +173,11 @@ class MainActivity:FragmentActivity() {
                     launch {
                         secret=""
                         task=null
-                        withContext(Dispatchers.IO){post(t.pin,vault.client(t.pin).answer(t,value))}
+                        withContext(Dispatchers.IO){
+                            val packet=vault.client(t.pin).answer(t,value)
+                            check(vault.available(t,submit=true))
+                            post(t.pin,packet)
+                        }
                         message="Response sent."
                     }
                 }

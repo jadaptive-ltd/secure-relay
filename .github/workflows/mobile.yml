@@ -34,3 +34,29 @@ jobs:
           name: SecureRelay-Android-debug
           path: mobile/android/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+  ios:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: 24
+      - name: Test Swift against the reference source
+        run: |
+          npm ci
+          node mobile/shared/fixture.cjs "$RUNNER_TEMP/fixture.json"
+          swiftc mobile/ios/Relay/Wire.swift mobile/shared/main.swift -o "$RUNNER_TEMP/interop"
+          "$RUNNER_TEMP/interop" "$RUNNER_TEMP/fixture.json" "$RUNNER_TEMP/reply"
+          node mobile/shared/fixture.cjs check "$RUNNER_TEMP/fixture.json" "$RUNNER_TEMP/reply"
+      - name: Build iOS simulator application
+        run: |
+          xcodebuild -project mobile/ios/SecureRelay.xcodeproj -scheme SecureRelay -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/Relay" CODE_SIGNING_ALLOWED=NO build
+          ditto -c -k --keepParent "$RUNNER_TEMP/Relay/Build/Products/Debug-iphonesimulator/SecureRelay.app" "$RUNNER_TEMP/SecureRelay-simulator.zip"
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
+        with:
+          name: SecureRelay-iOS-simulator
+          path: ${{ runner.temp }}/SecureRelay-simulator.zip
+          if-no-files-found: error

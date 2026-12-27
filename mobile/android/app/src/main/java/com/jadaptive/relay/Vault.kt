@@ -41,10 +41,11 @@ class Vault(context:Context) {
         ks.deleteEntry("box-"+alias)
         prefs.edit().remove(alias).commit()
     }
-    fun consume(t:Task):Boolean {
+    fun available(t:Task,submit:Boolean=false):Boolean {
         val alias=hash(t.pin.origin+"|"+t.pin.channel)
         val seen=Json(prefs.getString(alias,"{}")!!)
-        if(seen.has(t.id))return false
+        if(seen.has(t.id) || t.exp<=System.currentTimeMillis())return false
+        if(!submit)return true
         seen.keys().asSequence().toList().filter{seen.getLong(it)<=System.currentTimeMillis()}.forEach{seen.remove(it)}
         check(prefs.edit().putString(alias,seen.put(t.id,t.exp).toString()).commit())
         return true

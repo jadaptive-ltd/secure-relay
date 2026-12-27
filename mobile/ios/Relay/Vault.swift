@@ -31,10 +31,11 @@ enum Vault {
         SecItemDelete(query(p.id) as CFDictionary)
         UserDefaults.standard.removeObject(forKey:p.id)
     }
-    static func consume(_ task:Prompt) -> Bool {
+    static func available(_ task:Prompt,submit:Bool=false) -> Bool {
         let store = UserDefaults.standard
         var ids = (store.dictionary(forKey:task.pin.id) as? [String:Int64] ?? [:]).filter{$0.value>clockMS}
         guard ids[task.id] == nil,task.exp>clockMS else { return false }
+        if !submit {return true}
         ids[task.id] = task.exp
         store.set(ids,forKey:task.pin.id)
         return true

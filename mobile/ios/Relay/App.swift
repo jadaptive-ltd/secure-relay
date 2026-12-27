@@ -185,7 +185,7 @@ struct Home:View {
                 let c=try Vault.load(p)
                 if let packet=try await Transport.post(p,c.packet("poll")) {
                     let t=try c.open(packet)
-                    guard pins.contains(p),phase == .active,!scanning,!busy,offer==nil,prompt==nil,Vault.consume(t) else {continue}
+                    guard pins.contains(p),phase == .active,!scanning,!busy,offer==nil,prompt==nil,Vault.available(t) else {continue}
                     status=""; prompt=t
                 }
             } catch { status="Cannot reach or verify "+p.name+". If keys were lost, remove and pair again." }
@@ -207,6 +207,7 @@ struct Home:View {
             var value:Any=positive
             if p.kind=="input" { if positive { value=secret } else {value=NSNull()} }
             let packet=try c.answer(p,value:value)
+            try require(Vault.available(p,submit:true))
             secret=""
             _=try await Transport.post(p.pin,packet)
             status="Response sent."

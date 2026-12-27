@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Generate disposable test identities outside app resources. Never package the fixture.
 const {Endpoint,generateIdentity} = require("../../src/v2/client");
-const {nonce,hash,verify} = require("../../src/v2/wire");
+const {nonce,hash} = require("../../src/v2/wire");
 const {createHmac} = require("node:crypto");
 const fs = require("node:fs");
 const origin = "https://relay.example.org";
@@ -11,9 +11,12 @@ async function run() {
     const source = new Endpoint(origin,"source",f.source,":memory:");
     source.save(f.channel,f.peer,"both");
     const reply = fs.readFileSync(process.argv[4],"utf8").trim();
+    // Match both native tests' synthetic clock, independent of CI build time.
+    Date.now=()=>f.now;
     const [p,body]=await source.open(reply,"respond",f.channel);
     require("node:assert/strict").equal(body.value,"fixture answer");
     require("node:assert/strict").equal(p.request,f.id);
+    require("node:assert/strict").equal(p.exp,f.now+60000);
     source.close();
     return;
   }
