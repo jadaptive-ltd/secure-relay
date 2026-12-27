@@ -27,6 +27,10 @@ jobs:
           distribution: temurin
           java-version: '25'
       - run: npx playwright install --with-deps --only-shell chromium
-      - run: npm test && node --test --test-name-pattern='cluster=true' integration/browser.cjs
+      - run: |
+          npm test
+          node --test --test-name-pattern='cluster=true' integration/browser.cjs
+          mvn -B -f sdk-java/pom.xml dependency:build-classpath -Dmdep.outputFile=target/cp
+          node --test integration/workspace.cjs
         env:
           RELAY_TEST_MONGO: mongodb://127.0.0.1:27017/?directConnection=true

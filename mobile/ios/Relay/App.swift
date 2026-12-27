@@ -14,6 +14,8 @@ let panel = Color(red:0.11,green:0.134,blue:0.138)
 struct Home:View {
     @Environment(\.scenePhase) var phase
     @AppStorage("pins") var stored = Data()
+    @Environment(\.openURL) var openURL
+    @State var workspaceCache=[String:(Int64,[Pin])]()
     @State var foreground=false
     @State var scanning = false
     @State var offer:Offer?
@@ -95,12 +97,30 @@ struct Home:View {
                 }
             }
         }
+        Button("Connect workspace") {
+            do {
+                let seed=Pin(channel:nonce(),origin:Transport.cloud,sign:"",box:"",grant:"workspace",name:"")
+                let c=try Vault.create(seed)
+                let root=Pin(channel:seed.channel,origin:seed.origin,sign:c.sign,box:c.box,
+                    grant:"workspace",name:"Workspace · "+String(c.sign.dropFirst(50).prefix(12)))
+                stored=try JSONEncoder().encode(pins+[root])
+            } catch { status="Could not create workspace keys." }
+        }.disabled(busy)
         if !pins.isEmpty { label("Paired applications") }
         ForEach(pins) { p in
             card {
                 Text(p.name).font(.headline)
                 Text(p.origin).foregroundStyle(.secondary)
-                Text("Access · "+p.grant)
+                if p.grant=="workspace" {
+                    Text("Enter the code above in Activation. Remove the registration there before deleting it here.")
+                    Button("Open Activation") {
+                        do {
+                            let packet=try Vault.load(p).packet("enrol-device",["aud":Transport.authority,"exp":clockMS+300000])
+                            guard let url=URL(string:Transport.authority+"/customer/relay#"+packet) else {throw RelayError.invalid}
+                            openURL(url)
+                        } catch { status="Cannot open Activation." }
+                    }
+                } else { Text("Access · "+p.grant) }
                 Button("Remove",role:.destructive){ remove=p }.disabled(busy)
             }
         }
@@ -180,14 +200,33 @@ struct Home:View {
             status="Pairing failed. Request a fresh code."
         }
     }
+    func owner(_ p:Pin) -> Pin? {
+        pins.first { root in root==p || (root.grant=="workspace" && workspaceCache[root.id]?.1.contains(p)==true) }
+    }
+    func client(_ p:Pin) throws -> Client {
+        guard let root=owner(p) else {throw RelayError.invalid}
+        let keys=try Vault.load(root)
+        return Client(pin:p,signing:keys.signing,encryption:keys.encryption)
+    }
     func poll() async {
-        for p in pins {
+        var targets=[Pin]()
+        for root in pins {
+            if root.grant != "workspace" { targets.append(root);continue }
+            do {
+                if (workspaceCache[root.id]?.0 ?? 0)<=clockMS {
+                    let nodes=try await Transport.resolve(root)
+                    workspaceCache[root.id]=(clockMS+30000,nodes)
+                }
+                targets += workspaceCache[root.id]?.1 ?? []
+            } catch {status="Check the workspace registration in Activation."}
+        }
+        for p in targets {
             guard foreground && !scanning && !busy && offer==nil && prompt==nil else{return}
             do {
-                let c=try Vault.load(p)
+                let c=try client(p)
                 if let packet=try await Transport.post(p,c.packet("poll")) {
                     let t=try c.open(packet)
-                    guard pins.contains(p),foreground,!scanning,!busy,offer==nil,prompt==nil,Vault.available(t) else {continue}
+                    guard owner(p) != nil,foreground,!scanning,!busy,offer==nil,prompt==nil,Vault.available(t) else {continue}
                     status=""; prompt=t
                 }
             } catch { status="Cannot reach or verify "+p.name+". If keys were lost, remove and pair again." }
@@ -205,7 +244,7 @@ struct Home:View {
         guard prompt?.id==p.id,clockMS<p.exp else{return}
         prompt=nil
         do {
-            let c=try Vault.load(p.pin)
+            let c=try client(p.pin)
             var value:Any=positive
             if p.kind=="input" { if positive { value=secret } else {value=NSNull()} }
             let packet=try c.answer(p,value:value)
@@ -221,7 +260,7 @@ struct Home:View {
         do {
             stored=try JSONEncoder().encode(pins.filter{$0.id != p.id})
             defer {Vault.remove(p)}
-            _=try await Transport.post(p,Vault.load(p).packet("revoke"))
+            if p.grant != "workspace" { _=try await Transport.post(p,Vault.load(p).packet("revoke")) }
         } catch { status="Removed locally. Revoke the channel at the relay too." }
     }
 }

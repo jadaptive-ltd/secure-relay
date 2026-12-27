@@ -48,3 +48,18 @@ node mobile/shared/fixture.cjs check "$D/fixture.json" "$D/swift-reply"
 The shared tests check QR proof, request decryption, tamper and expiry rejection, then have the reference source verify and decrypt the native reply. Android instrumentation separately exercises signing and key agreement in Android Keystore, isolation, replay state and key removal.
 
 Before release, test both platforms on physical devices with real cameras and enrolled biometrics. Check refusal, cancellation, lock and unlock, process termination, relay revocation, expired requests and two identically named sources on different relays. Test each grant with the Java and Node sources. Never use production credentials for these checks.
+
+## Jadaptive workspace
+
+Choose **Connect workspace**, then **Open Activation**. Sign in to Activation,
+select the intended workspace and enter the 12-character code displayed on
+your own phone. Confirm only an enrolment you initiated. Return to the app
+and keep it open for approvals. These builds poll in the foreground.
+The app refreshes the authorised node list from Activation so newly assigned
+nodes can use the same registration.
+
+To retire a device, remove its registration at /customer/relay in Activation
+before deleting it locally. Local deletion alone leaves the server binding in
+place. Standalone relays continue to use QR pairing. Keep existing installs
+and their keys intact when testing preview builds. If Android reports a
+signing conflict, use another device or emulator instead of uninstalling.

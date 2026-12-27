@@ -36,8 +36,13 @@ function server({control, browser, provider, https, identity, external, sharedHo
     if (req.headers.host !== (isApi ? api.host : ui.host)) return reply.code(404).send();
     if (isApi && sharedHost && ("origin" in req.headers || "sec-fetch-site" in req.headers))
       return reply.code(403).send();
+    if (identity?.workspace && req.routeOptions.url==="/readyz") return;
     const limit = provider.v2?.limit ?? relay.limit;
-    if (!await limit((isApi ? "api:" : "ui:")+req.ip, isApi ? 60 : 180))
+    // The hosted edge overwrites X-Real-IP. Trust it only from an explicitly
+    // configured upstream address, never directly from public clients.
+    const address = gateway && process.env.RELAY_GATEWAY_IP===req.raw.socket.remoteAddress &&
+      require("node:net").isIP(req.headers["x-real-ip"]) ? req.headers["x-real-ip"] : req.ip;
+    if (!await limit((isApi ? "api:" : "ui:")+address, isApi ? 60 : 180))
       return reply.code(429).send();
   });
   if (sharedHost) {

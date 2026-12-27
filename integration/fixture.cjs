@@ -6,7 +6,7 @@ const {once} = require("node:events");
 const {local} = require("../src/local");
 const {server} = require("../src/server");
 
-module.exports = async function fixture(t,external,sharedHost=false,cluster=false,pollOnly=false) {
+module.exports = async function fixture(t,external,sharedHost=false,cluster=false,pollOnly=false,identity) {
   const dir = mkdtempSync(tmpdir()+"/relay-");
   t.after(()=>rmSync(dir,{recursive:true,force:true}));
   execFileSync("openssl",["req","-x509","-newkey","rsa:2048","-nodes","-days","1",
@@ -35,7 +35,7 @@ module.exports = async function fixture(t,external,sharedHost=false,cluster=fals
       const db = client.db(name);
       const provider = await require("../src/storage").shared(db,control);
       if (pollOnly) provider.broker.watch = ()=>()=>{};
-      const app = server({control,browser,provider,https});
+      const app = server({control,browser,provider,https,identity});
       await app.listen({host:"127.0.0.1",port});
       return {app,provider,db,client};
     };
