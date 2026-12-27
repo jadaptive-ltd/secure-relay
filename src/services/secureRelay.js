@@ -66,7 +66,7 @@ function safeForm(form) {
     challenge: form.challenge, fields, actions, suite, version: 1 };
 }
 
-function createRelay({ origin, authenticate, permits, logger, mobile, broker, sharedLimit, clock = Date.now }) {
+function createRelay({ origin, authenticate, permits, logger, mobile, workspaceOrigin, broker, sharedLimit, clock = Date.now }) {
   const websocket = new WebSocketServer({ noServer: true, maxPayload: maxBody, perMessageDeflate: false });
   const clients = new Map();
   const shares = new Map();
@@ -75,7 +75,7 @@ function createRelay({ origin, authenticate, permits, logger, mobile, broker, sh
   const link = id => crypto.createHmac("sha256", inboxKey).update(id).digest("base64url");
   function notify(share) {
     if (!share.recipient || state(share) !== "open") return;
-    mobile.notify(share.recipient, share.mobileId, share.expires)
+    mobile.notify?.(share.recipient, share.mobileId, share.expires)
       .catch(() => logger?.warn?.("Secure Relay notification failed"));
   }
   const challenges = new Map();
@@ -219,7 +219,7 @@ function createRelay({ origin, authenticate, permits, logger, mobile, broker, sh
         })
           .catch(() => client.close(1008));
       });
-      send(client, { type: "connected", instanceId: ticket.instanceId });
+      send(client, { type: "connected", instanceId: ticket.instanceId, workspaceOrigin });
     });
     return true;
   }
@@ -373,6 +373,8 @@ function createRelay({ origin, authenticate, permits, logger, mobile, broker, sh
   return {
     challenge, issue, upgrade, submit, limit,
     allows(token, sub, version) {
+      if (broker) return remote(token).then(s=>!!s && (!s.recipient ||
+        (s.recipient===sub && s.version===version)));
       const s = lookup(token);
       return !!s && (!s.recipient || (s.recipient === sub && s.version === version));
     },

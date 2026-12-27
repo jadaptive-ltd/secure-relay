@@ -36,7 +36,7 @@ function install(app,origin,storage,identity,sharedHost=false) {
     const {op,id,exp} = p;
     check(exp>now);
     if (op === "register") {
-      await registry.enrol(p,epoch);
+      if (!identity.workspace || !await registry.active(p)) await registry.enrol(p,epoch);
       return {};
     }
     // Managed channels are authorised by an independent directory. Never

@@ -162,6 +162,17 @@ public final class RelaySource {
             ((String)p.get("id")).matches("[A-Za-z0-9_-]{43}"));
         return p;
     }
+    public Peer publicKeys() { return me; }
+    public void registerManaged() throws Exception { call("register",Map.of()); }
+    /** Only accept a channel and keys obtained directly from the trusted directory. */
+    public synchronized Channel bind(String id,Peer recipient) throws Exception {
+        require(id.matches("[A-Za-z0-9_-]{43}") && !revoked.contains(id));
+        key(recipient.sign);
+        key(recipient.box);
+        require(!recipient.sign.equals(recipient.box) && !recipient.sign.equals(me.sign));
+        call("bind",Map.of("channel",id,"peer",recipient.sign));
+        return new Channel(origin,me,id,recipient,Grant.both);
+    }
     public void register(String invitation) throws Exception {
         call("register",Map.of("token",invitation));
     }

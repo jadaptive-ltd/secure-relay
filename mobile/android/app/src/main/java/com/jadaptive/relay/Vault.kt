@@ -24,7 +24,44 @@ class Vault(context:Context) {
         }
         return KeyPair(ks.getCertificate(alias).publicKey,ks.getKey(alias,null) as PrivateKey)
     }
+    private val workspaces=mutableMapOf<String,Pair<Long,List<Pin>>>()
+    private val owners=mutableMapOf<String,Pin>()
+    fun workspace():Pin {
+        val root=Pin(nonce(),cloud,"","","workspace","Command Bridge")
+        val c=client(root,true)
+        return root.copy(sign=c.sign,box=c.box,name="Workspace · "+c.sign.substring(50,62))
+    }
+    fun resolve(root:Pin):List<Pin> {
+        if(root.grant!="workspace")return listOf(root)
+        require(root.origin==cloud)
+        workspaces[root.channel]?.let { if(it.first>System.currentTimeMillis()) return it.second }
+        val c=client(root)
+        val directory=httpPost(root,c.packet("directory",Json().put("aud",authority)
+            .put("exp",System.currentTimeMillis()+30000)),authority+"/api/v1/relay/workspace/directory")
+        require(directory.getString("origin")==cloud && directory.getString("sign")==c.sign)
+        post(root,c.packet("register"))
+        val entries=directory.getJSONArray("entries")
+        val nodes=List(entries.length()) { i->
+            val item=entries.getJSONObject(i)
+            val peer=item.getJSONObject("peer")
+            require(item.getString("origin")==cloud && peer.getString("role")=="source")
+            val node=Pin(item.getString("channel"),cloud,peer.getString("sign"),peer.getString("box"),
+                "both","Command Bridge · "+item.getString("instance"))
+            ec(node.sign); ec(node.box)
+            val endpoint=Client(node,c.signing,c.encryption)
+            post(node,endpoint.packet("bind",Json().put("peer",node.sign)))
+            owners[node.channel]=root
+            node
+        }
+        workspaces[root.channel]=Pair(System.currentTimeMillis()+30000,nodes)
+        return nodes
+    }
     fun client(p:Pin,create:Boolean=false):Client {
+        val owner=owners[p.channel]
+        if(owner!=null && !create && p.origin==cloud) {
+            val c=client(owner)
+            return Client(p,c.signing,c.encryption)
+        }
         val alias=hash(p.origin+"|"+p.channel)
         return Client(p,key("sign-"+alias,PURPOSE_SIGN,create),key("box-"+alias,PURPOSE_AGREE_KEY,create))
     }
@@ -52,8 +89,12 @@ class Vault(context:Context) {
     }
 }
 
-fun post(pin:Pin,packet:String):String? {
-    val c=URL(pin.origin+"/api/v2/secure-relay").openConnection() as HttpsURLConnection
+const val authority="https://activation.jadaptive.com"
+const val cloud="https://relay.jadaptive.cloud"
+fun post(pin:Pin,packet:String):String? = httpPost(pin,packet,pin.origin+"/api/v2/secure-relay").optString("packet","").ifEmpty { null }
+
+private fun httpPost(pin:Pin,packet:String,address:String):Json {
+    val c=URL(address).openConnection() as HttpsURLConnection
     try {
         if(pin.tlsLeaf.isNotEmpty()) {
             val der=decode(pin.tlsLeaf)
@@ -94,6 +135,6 @@ fun post(pin:Pin,packet:String):String? {
         }
         require(bytes.size<=20000)
         val response=Json(bytes.toString(Charsets.UTF_8))
-        return if(response.has("packet")) response.getString("packet") else null
+        return response
     } finally { c.disconnect() }
 }

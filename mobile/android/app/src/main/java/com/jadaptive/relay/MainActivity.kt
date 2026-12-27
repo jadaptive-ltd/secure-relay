@@ -89,7 +89,10 @@ class MainActivity:FragmentActivity() {
             }
         }
         fun poll() = launch {
-            for(p in pins) {
+            val targets=withContext(Dispatchers.IO) {
+                pins.flatMap { root -> runCatching { vault.resolve(root) }.getOrDefault(emptyList()) }
+            }
+            for(p in targets) {
                 if(task!=null || !active || offer!=null) break
                 try {
                     val t=withContext(Dispatchers.IO) {
@@ -113,6 +116,13 @@ class MainActivity:FragmentActivity() {
                 }
                 delay(1000)
             }
+        }
+        fun connect(root:Pin) {
+            val client=vault.client(root)
+            val packet=client.packet("enrol-device",Json().put("aud",authority)
+                .put("exp",System.currentTimeMillis()+300000))
+            startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,
+                android.net.Uri.parse(authority+"/customer/relay#"+packet)))
         }
         val o=offer
         val t=task
@@ -218,13 +228,25 @@ class MainActivity:FragmentActivity() {
                         scan.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE)
                             .setPrompt("Scan a Secure Relay code").setBeepEnabled(false).setOrientationLocked(false))
                     }) {Text("Scan pairing code")}
+                    OutlinedButton(enabled=!busy,onClick={
+                        launch {
+                            val root=withContext(Dispatchers.IO){vault.workspace()}
+                            vault.save(pins+root)
+                            pins=pins+root
+                        }
+                    }) { Text("Connect workspace") }
                 }
                 if(pins.isNotEmpty())Label("PAIRED APPLICATIONS")
                 pins.forEach { p->
                     BoxCard {
                         Text(p.name,fontSize=19.sp,fontWeight=FontWeight.SemiBold)
                         Text(p.origin,color=muted)
-                        Text("Access · "+p.grant)
+                        if(p.grant=="workspace") {
+                            Text("Enter the code above in Activation to link this phone. Remove the registration in Activation before deleting it here.")
+                            OutlinedButton(enabled=!busy,onClick={launch { connect(p) }}) {
+                                Text("Open Activation")
+                            }
+                        } else Text("Access · "+p.grant)
                         TextButton(enabled=!busy,onClick={remove=p}){Text("Remove",color=Color(0xffffada6))}
                     }
                 }
@@ -240,7 +262,7 @@ class MainActivity:FragmentActivity() {
                     launch {
                         vault.save(pins-p)
                         pins=pins-p
-                        try {withContext(Dispatchers.IO){post(p,vault.client(p).packet("revoke"))}}
+                        try {if(p.grant!="workspace")withContext(Dispatchers.IO){post(p,vault.client(p).packet("revoke"))}}
                         catch(_:Exception){message="Removed locally. Revoke the channel at the relay too."}
                         finally {vault.forget(p)}
                     }

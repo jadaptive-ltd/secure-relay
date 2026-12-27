@@ -104,13 +104,13 @@ async function browserStore(db) {
       await shares.updateMany({connection,status:{$in:["open","pending"]}},
         {$set:{status:"unavailable"},$unset:{form:1,submission:1}});
     },
-    publish(_id,{client,id,form,expires}) {
+    publish(_id,{client,id,form,expires,recipient,version}) {
       const {connection,instanceId:source} = client;
       return admission(async opts=>{
         if (!await sockets.findOne({_id:source,connection,expires:future()},opts)) return false;
         if (await shares.countDocuments({expires:future()},opts)>=2048 ||
             await shares.countDocuments({connection,...live()},opts)>=32) return false;
-        await shares.insertOne({_id,source,connection,id,form,status:"open",
+        await shares.insertOne({_id,source,connection,id,form,recipient,version,status:"open",
           deadline:new Date(expires),expires:new Date(expires+60000)},opts);
         return true;
       });
