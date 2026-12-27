@@ -6,6 +6,8 @@ A self-hosted service for approvals and confidential input. No Jadaptive account
 
 ## Documentation
 
+- [Identity and storage](docs/providers.md) covers single-user operation and the MongoDB preview for clustered v2 relays.
+
 - [Jadaptive Secure Relay for iOS and Android](mobile/README.md) covers native builds, pairing, device recovery and test coverage.
 - [Pairing and SDK setup](docs/pairing.md) covers independent registration policies, QR enrolment and Java and Node examples.
 - [Protocol v2](docs/protocol-v2.md) specifies the wire format, threat model, recovery and encryption limits.

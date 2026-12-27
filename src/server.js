@@ -10,7 +10,7 @@ function origin(value) {
   return url;
 }
 
-function server({control, browser, provider, https, external, sharedHost=false, gateway=false}) {
+function server({control, browser, provider, https, identity, external, sharedHost=false, gateway=false}) {
   const api = origin(control), ui = origin(browser);
   if (sharedHost ? api.origin !== ui.origin : api.hostname === ui.hostname)
     throw Error("Use separate HTTPS hosts or explicitly select a shared HTTPS origin");
@@ -36,7 +36,8 @@ function server({control, browser, provider, https, external, sharedHost=false, 
     if (req.headers.host !== (isApi ? api.host : ui.host)) return reply.code(404).send();
     if (isApi && sharedHost && ("origin" in req.headers || "sec-fetch-site" in req.headers))
       return reply.code(403).send();
-    if (!relay.limit((isApi ? "api:" : "ui:")+req.ip, isApi ? 60 : 180))
+    const limit = provider.v2?.limit ?? relay.limit;
+    if (!await limit((isApi ? "api:" : "ui:")+req.ip, isApi ? 60 : 180))
       return reply.code(429).send();
   });
   if (sharedHost) {
@@ -50,7 +51,12 @@ function server({control, browser, provider, https, external, sharedHost=false, 
     asset("/pair/style.css","pair.css","text/css");
     asset("/pair/mark.png","jadaptive-logo.png","image/png");
   }
-  require("./v2/server").install(app,control,provider.v2,external,sharedHost);
+  require("./v2/server").install(app,control,provider.v2,identity ?? require("./identity").singleUser(external),sharedHost);
+  app.addHook("preClose", async () => relay.close());
+  if (provider.pairedOnly) {
+    app.server.on("upgrade",(_,socket)=>socket.destroy());
+    return app;
+  }
   app.post(prefix+"enrol", {bodyLimit:2048}, async (req, reply) => {
     const {instanceId,publicKey,proof} = req.body || {};
     const bearer = /^Bearer ([A-Za-z0-9_-]{20,512})$/.exec(req.headers.authorization || "");
@@ -80,7 +86,6 @@ function server({control, browser, provider, https, external, sharedHost=false, 
         !relay.limit("upgrade:"+socket.remoteAddress,60)) return socket.destroy();
     relay.upgrade(req,socket,head).catch(() => socket.destroy());
   });
-  app.addHook("preClose", async () => relay.close());
   app.get("/secure-relay.js",async (_,reply) => reply.type("application/javascript").send(bundle));
   app.get("/style.css",async (_,reply) => reply.type("text/css").send(css));
   async function guard(req,reply) {
@@ -102,16 +107,18 @@ function server({control, browser, provider, https, external, sharedHost=false, 
 }
 
 module.exports = { server };
-if (require.main === module) {
+async function main() {
   process.umask(0o077);
   const env = process.env;
-  const provider = require("./local").local(env.RELAY_DB || "/data/relay.db");
+  const provider = await require("./storage").open(env);
   const sharedHost = env.RELAY_SHARED_HOST === "true";
   const gateway = env.RELAY_GATEWAY_HTTP === "true";
   if (gateway && (env.TLS_KEY || env.TLS_CERT)) throw Error("Conflicting TLS configuration");
   const app = server({provider,control:env.CONTROL_ORIGIN,sharedHost,gateway,
     browser:env.BROWSER_ORIGIN || (sharedHost ? env.CONTROL_ORIGIN : undefined),
     https:gateway ? undefined : {key:readFileSync(env.TLS_KEY),cert:readFileSync(env.TLS_CERT)}});
-  app.listen({host:env.RELAY_HOST || "127.0.0.1",port:8443}).then(() => console.log("Relay listening on 8443"));
-  process.once("SIGTERM",async () => { await app.close(); provider.close(); });
+  await app.listen({host:env.RELAY_HOST || "127.0.0.1",port:8443});
+  console.log("Relay listening on 8443");
+  process.once("SIGTERM",async () => { await app.close(); await provider.close(); });
 }
+if (require.main === module) main().catch(()=>{ console.error("Relay startup failed"); process.exit(1); });

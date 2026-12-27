@@ -17,9 +17,10 @@ function local(path, now = Date.now) {
       name TEXT PRIMARY KEY, source TEXT REFERENCES sources(id), digest TEXT);
   `);
   const active = db.prepare("SELECT key FROM sources WHERE id=? AND revoked=0 AND key IS NOT NULL");
+  const v2 = require("./v2/memory").memory(require("./v2/registry").registry(db,now),now);
   return {
-    v2: require("./v2/registry").registry(db,now),
-    close: () => db.close(),
+    v2,
+    close() { v2.close(); db.close(); },
     registration(enabled) {
       db.exec("BEGIN IMMEDIATE");
       try {

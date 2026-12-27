@@ -1,0 +1,27 @@
+name: Shared relay
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  mongo:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: |
+          docker run -d --name relay-db -p 127.0.0.1:27017:27017 mongo:8 --replSet rs0 --bind_ip_all
+          for i in {1..30}; do
+            if docker exec relay-db mongosh --quiet --eval 'db.adminCommand({ping:1})'; then break; fi
+            sleep 1
+          done
+          docker exec relay-db mongosh --quiet --eval 'rs.initiate({_id:"rs0",members:[{_id:0,host:"localhost:27017"}]})'
+          docker exec relay-db mongosh --quiet --eval 'while(!db.hello().isWritablePrimary) sleep(200)'
+      - run: npm test
+        env:
+          RELAY_TEST_MONGO: mongodb://127.0.0.1:27017/?directConnection=true

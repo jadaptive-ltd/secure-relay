@@ -104,4 +104,4 @@ function registry(db,clock) {
     }
   };
 }
-module.exports = {registry};
+module.exports = {registry,modes};
