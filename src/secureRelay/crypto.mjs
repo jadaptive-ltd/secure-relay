@@ -1,3 +1,4 @@
+/*! SPDX-License-Identifier: Apache-2.0 */
 import { ml_kem768_x25519 as xwing } from "@noble/post-quantum/hybrid.js";
 
 export const suite = "X-Wing/HKDF-SHA256/AES-256-GCM";

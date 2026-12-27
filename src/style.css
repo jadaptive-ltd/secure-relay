@@ -1,3 +1,4 @@
+/*! SPDX-License-Identifier: GPL-3.0-only */
 body{background:#102334;color:#e8f4ff;font:1rem/1.55 system-ui;margin:0}
 main{max-width:32rem;margin:8vh auto;padding:2rem;overflow-wrap:anywhere}
 main>strong,a{color:#75e4d2}h1{line-height:1.2}#description{white-space:pre-wrap}

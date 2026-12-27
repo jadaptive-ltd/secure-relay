@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 const { DatabaseSync } = require("node:sqlite");
 const { createHash, randomBytes, createPublicKey } = require("node:crypto");
 const { uuid } = require("./services/secureRelay");

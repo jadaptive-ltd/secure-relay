@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 process.umask(0o077);
 const registry = require("./local").local(process.env.RELAY_DB || "/data/relay.db");
 const [action,id,name] = process.argv.slice(2);

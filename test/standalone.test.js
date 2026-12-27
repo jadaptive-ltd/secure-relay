@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 const {test} = require("node:test");
 const assert = require("node:assert/strict");
 const {randomUUID,generateKeyPairSync,randomBytes} = require("node:crypto");

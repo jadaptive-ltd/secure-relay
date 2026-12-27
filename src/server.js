@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 const fastify = require("fastify");
 const { readFileSync } = require("node:fs");
 const { createPublicKey, verify } = require("node:crypto");

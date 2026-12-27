@@ -2,7 +2,15 @@
 
 A self-hosted service for sending structured requests to a browser and returning encrypted responses to the requesting application. The source connects outbound over WSS. No Jadaptive account or external identity service is required.
 
-**Phase 1 development preview.** This branch implements a single-process v1 relay. Review the [milestones](https://github.com/jadaptive-ltd/secure-relay/milestones) before deploying. No licence has been selected for distribution yet.
+**Phase 1 development preview.** This branch implements a single-process v1 relay. Review the [milestones](https://github.com/jadaptive-ltd/secure-relay/milestones) before deploying.
+
+## Licensing
+
+The Secure Relay server and applications, including the browser app, use the [GNU GPL version 3 only](LICENSE) (`GPL-3.0-only`). This is the default for project code.
+
+The reusable SDK code uses the [Apache License 2.0](LICENSES/Apache-2.0.txt) (`Apache-2.0`). In this checkout that covers the [reference client](src/secureRelay/client.mjs) and [shared encryption module](src/secureRelay/crypto.mjs).
+
+Future native apps will use GPL version 3 only. The planned Java SDK will use Apache 2.0. Third-party components retain their respective licences.
 
 ## Run locally
 
