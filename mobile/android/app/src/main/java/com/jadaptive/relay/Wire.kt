@@ -62,6 +62,11 @@ class Offer(qr:String, now:Long=System.currentTimeMillis()) {
     val exp=p.getLong("exp")
     val pin=Pin(p.getString("id"),p.getString("origin"),p.getString("sign"),p.getString("box"),p.getString("grant"),"",p.optString("tlsLeaf",""))
     init {
+        if (p.has("tlsLeaf")) {
+            require(p.get("tlsLeaf") is String && pin.tlsLeaf.isNotEmpty())
+            val der=decode(pin.tlsLeaf)
+            require(der.size<=900 && b64(der)==pin.tlsLeaf)
+        }
         require(parts.size==4 && parts.first()=="sr2" && identifier.matches(ticket) &&
             identifier.matches(secret) && hash(ticket)==p.getString("commit") &&
             pin.grant in listOf("approval","input","both"))

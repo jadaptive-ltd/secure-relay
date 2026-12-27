@@ -9,6 +9,23 @@ import java.security.spec.ECGenParameterSpec
 import org.junit.Test
 
 class VaultTest {
+    @Test fun privateTlsIsScopedToThePairingAndHost() {
+        val leaf=okhttp3.tls.HeldCertificate.Builder().commonName("127.0.0.1")
+            .addSubjectAlternativeName("127.0.0.1").build()
+        val tls=okhttp3.tls.HandshakeCertificates.Builder().heldCertificate(leaf).build()
+        val server=okhttp3.mockwebserver.MockWebServer()
+        server.useHttps(tls.sslSocketFactory(),false)
+        server.start(java.net.InetAddress.getByName("127.0.0.1"),0)
+        try {
+            val pin=Pin(nonce(),"https://127.0.0.1:"+server.port,"","","both","Test",b64(leaf.certificate.encoded))
+            repeat(3) { server.enqueue(okhttp3.mockwebserver.MockResponse().setBody("{}")) }
+            check(post(pin,"fixture")==null)
+            check(runCatching { post(pin.copy(tlsLeaf=""),"fixture") }.isFailure)
+            check(runCatching { post(pin.copy(origin="https://localhost:"+server.port),"fixture") }.isFailure)
+            check(server.requestCount==1)
+        } finally { server.shutdown() }
+    }
+
     @Test fun platformKeysAndReplay() {
         val ctx=InstrumentationRegistry.getInstrumentation().targetContext
         val keys=KeyPairGenerator.getInstance("EC").apply { initialize(ECGenParameterSpec("secp256r1")) }
