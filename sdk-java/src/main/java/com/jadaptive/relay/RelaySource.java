@@ -75,7 +75,14 @@ public final class RelaySource {
     private final Peer me;
     private final Set<String> revoked = new HashSet<>();
 
+    private final String tlsLeaf;
+
     public RelaySource(URI origin, Identity identity) throws JOSEException {
+        this(origin,identity,null);
+    }
+
+    /** Optional operator-provided private TLS leaf. Its DER is signed into the offer. */
+    public RelaySource(URI origin, Identity identity, java.security.cert.X509Certificate leaf) throws JOSEException {
         require("https".equals(origin.getScheme()) && origin.getHost()!=null && origin.getUserInfo()==null &&
             origin.getRawPath().isEmpty() && origin.getQuery()==null && origin.getFragment()==null);
         this.origin=origin.toString();
@@ -83,7 +90,26 @@ public final class RelaySource {
         me=new Peer(b64(identity.signing.toECPublicKey().getEncoded()),b64(identity.encryption.toECPublicKey().getEncoded()));
         require(!me.sign.equals(me.box) && identity.signing.isPrivate() && identity.encryption.isPrivate()
             && Curve.P_256.equals(identity.signing.getCurve()) && Curve.P_256.equals(identity.encryption.getCurve()));
-        http=HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).followRedirects(HttpClient.Redirect.NEVER).build();
+        var builder=HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).followRedirects(HttpClient.Redirect.NEVER);
+        try {
+            if (leaf!=null) {
+                leaf.checkValidity();
+                leaf.verify(leaf.getPublicKey());
+                require(leaf.getBasicConstraints()<0 && leaf.getEncoded().length<=900);
+                var store=KeyStore.getInstance(KeyStore.getDefaultType());
+                store.load(null,null);
+                store.setCertificateEntry("relay",leaf);
+                var factory=javax.net.ssl.TrustManagerFactory.getInstance(javax.net.ssl.TrustManagerFactory.getDefaultAlgorithm());
+                factory.init(store);
+                var ssl=javax.net.ssl.SSLContext.getInstance("TLS");
+                ssl.init(null,factory.getTrustManagers(),null);
+                builder.sslContext(ssl);
+            }
+            tlsLeaf=leaf==null ? null : b64(leaf.getEncoded());
+        } catch (GeneralSecurityException | java.io.IOException e) {
+            throw new JOSEException("Invalid relay certificate",e);
+        }
+        http=builder.build();
     }
 
     private static void require(boolean valid) {
@@ -140,7 +166,9 @@ public final class RelaySource {
     public Offer offer(Grant grant) throws Exception {
         String id=nonce(), ticket=nonce();
         long exp=now()+120000;
-        var raw=sign("offer",Map.of("id",id,"grant",grant.name(),"exp",exp,"commit",hash(ticket)));
+        var fields=new HashMap<String,Object>(Map.of("id",id,"grant",grant.name(),"exp",exp,"commit",hash(ticket)));
+        if (tlsLeaf!=null) fields.put("tlsLeaf",tlsLeaf);
+        var raw=sign("offer",fields);
         send(raw);
         return new Offer(id,raw,ticket,nonce(),grant,exp);
     }

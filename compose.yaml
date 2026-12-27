@@ -1,0 +1,21 @@
+services:
+  relay:
+    build: .
+    image: secure-relay:local
+    restart: unless-stopped
+    ports:
+      - "${RELAY_BIND:-127.0.0.1}:${RELAY_PORT:-8443}:8443"
+    environment:
+      CONTROL_ORIGIN: ${CONTROL_ORIGIN:?Configure the HTTPS control origin}
+      BROWSER_ORIGIN: ${BROWSER_ORIGIN:?Configure a distinct HTTPS browser origin}
+      TLS_KEY: /tls/key.pem
+      TLS_CERT: /tls/fullchain.pem
+    volumes:
+      - relay-data:/data
+      - ${RELAY_TLS_DIR:?Provide TLS directory}:/tls:ro
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    read_only: true
+volumes:
+  relay-data:

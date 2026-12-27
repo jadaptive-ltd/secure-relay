@@ -40,16 +40,16 @@ fun verify(raw:String, op:String, now:Long=System.currentTimeMillis()):Json {
         identifier.matches(p.getString("id")) && p.getLong("exp") in (now+1)..(now+300000))
     return p
 }
-data class Pin(val channel:String,val origin:String,val sign:String,val box:String,val grant:String,val name:String) {
+data class Pin(val channel:String,val origin:String,val sign:String,val box:String,val grant:String,val name:String,val tlsLeaf:String="") {
     fun json() = Json().put("channel",channel).put("origin",origin).put("sign",sign).put("box",box)
-        .put("grant",grant).put("name",name)
+        .put("grant",grant).put("name",name).put("tlsLeaf",tlsLeaf)
     fun check(p:Json) {
         require(p.getString("channel")==channel && p.getString("origin")==origin &&
             p.getString("sign")==sign && p.getString("box")==box)
     }
     companion object {
         fun read(p:Json)=Pin(p.getString("channel"),p.getString("origin"),p.getString("sign"),
-            p.getString("box"),p.getString("grant"),p.getString("name"))
+            p.getString("box"),p.getString("grant"),p.getString("name"),p.optString("tlsLeaf",""))
     }
 }
 class Offer(qr:String, now:Long=System.currentTimeMillis()) {
@@ -60,7 +60,7 @@ class Offer(qr:String, now:Long=System.currentTimeMillis()) {
     val digest=hash(raw)
     private val p=verify(raw,"offer",now)
     val exp=p.getLong("exp")
-    val pin=Pin(p.getString("id"),p.getString("origin"),p.getString("sign"),p.getString("box"),p.getString("grant"),"")
+    val pin=Pin(p.getString("id"),p.getString("origin"),p.getString("sign"),p.getString("box"),p.getString("grant"),"",p.optString("tlsLeaf",""))
     init {
         require(parts.size==4 && parts.first()=="sr2" && identifier.matches(ticket) &&
             identifier.matches(secret) && hash(ticket)==p.getString("commit") &&

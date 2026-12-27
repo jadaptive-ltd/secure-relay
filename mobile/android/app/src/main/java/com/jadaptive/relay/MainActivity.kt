@@ -132,6 +132,10 @@ class MainActivity:FragmentActivity() {
                     Label("NEW CONNECTION")
                     Text(o.pin.origin,fontWeight=FontWeight.Bold)
                     Text("Requested access · "+o.pin.grant)
+                    if(o.pin.tlsLeaf.isNotEmpty()) {
+                        Text("Private TLS certificate for this pairing. Compare its SHA-256 fingerprint with the source before pairing.")
+                        KeyText(b64(java.security.MessageDigest.getInstance("SHA-256").digest(decode(o.pin.tlsLeaf))))
+                    }
                     Text("Source signing key",color=muted)
                     KeyText(o.pin.sign)
                     if(waiting.isEmpty()) {

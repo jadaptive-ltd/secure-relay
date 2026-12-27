@@ -55,6 +55,25 @@ class Vault(context:Context) {
 fun post(pin:Pin,packet:String):String? {
     val c=URL(pin.origin+"/api/v2/secure-relay").openConnection() as HttpsURLConnection
     try {
+        if(pin.tlsLeaf.isNotEmpty()) {
+            val der=decode(pin.tlsLeaf)
+            require(der.size<=900)
+            val leaf=java.security.cert.CertificateFactory.getInstance("X.509")
+                .generateCertificate(der.inputStream()) as java.security.cert.X509Certificate
+            require(leaf.basicConstraints<0 && der.contentEquals(leaf.encoded))
+            leaf.checkValidity()
+            leaf.verify(leaf.publicKey)
+            val store=KeyStore.getInstance(KeyStore.getDefaultType()).apply {
+                load(null,null)
+                setCertificateEntry("relay",leaf)
+            }
+            val factory=javax.net.ssl.TrustManagerFactory.getInstance(
+                javax.net.ssl.TrustManagerFactory.getDefaultAlgorithm())
+            factory.init(store)
+            c.sslSocketFactory=javax.net.ssl.SSLContext.getInstance("TLS").apply {
+                init(null,factory.trustManagers,null)
+            }.socketFactory
+        }
         c.instanceFollowRedirects=false
         c.connectTimeout=8000
         c.readTimeout=8000
