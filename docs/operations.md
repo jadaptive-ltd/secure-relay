@@ -36,7 +36,7 @@ A source UUID is case-sensitive. Preserve the exact value. If a private key is l
 
 ## Migration limits
 
-There is no automatic conversion of hosted accounts, device keys, workspace grants, sessions, push subscriptions or pending interactions. Use fresh standalone enrolment and local recipient credentials. Do not copy hosted databases, licence files or signing keys. This release supports v1 browser interactions only. Requests with profile or service routing are rejected. Hosted integration and native pairing are later milestones.
+There is no automatic conversion of hosted accounts, device keys, workspace grants, sessions, push subscriptions or pending interactions. Use fresh standalone enrolment and local recipient credentials. Do not copy hosted databases, licence files or signing keys. The v1 browser path and the separate v2 paired API share a process. See [v2 registration](pairing.md) for independent source and recipient policies. Requests with profile or service routing are rejected. Hosted integration and native applications are later milestones.
 
 ## Verification
 

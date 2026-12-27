@@ -6,3 +6,6 @@ dist/
 .env
 .DS_Store
 /sdk-java/target/
+
+*.jwk
+pair.png

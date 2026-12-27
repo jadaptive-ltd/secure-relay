@@ -1,11 +1,14 @@
 # Secure Relay
 
-A self-hosted service for sending structured requests to a browser and returning encrypted responses to the requesting application. The source connects outbound over WSS. No Jadaptive account or external identity service is required.
+A self-hosted service for approvals and confidential input. No Jadaptive account or external identity service is required.
 
-**Phase 1 development preview.** This branch implements a single-process v1 relay. Review the [milestones](https://github.com/jadaptive-ltd/secure-relay/milestones) before deploying.
+**Phase 2 developer preview.** V2 pairs independent endpoints and encrypts both directions. The v1 browser flow remains available separately. Review the [milestones](https://github.com/jadaptive-ltd/secure-relay/milestones) before deploying.
 
 ## Documentation
 
+- [Pairing and SDK setup](docs/pairing.md) covers independent registration policies, QR enrolment and Java and Node examples.
+- [Protocol v2](docs/protocol-v2.md) specifies the wire format, threat model, recovery and encryption limits.
+- [Maverick SSH MCP example](examples/maverick/README.md) provides a single-operator integration.
 - [Protocol v1](docs/protocol-v1.md) covers enrolment, frames, response handling and limits.
 - [Operations](docs/operations.md) covers TLS passthrough, administration, backups, upgrades, migration and regression tests.
 - [Standalone relay CI](https://github.com/jadaptive-ltd/secure-relay/actions/workflows/phase1.yml) runs Node.js, Java, browser and Docker checks.
@@ -16,7 +19,7 @@ The Secure Relay server and applications, including the browser app, use the [GN
 
 The reusable SDK code uses the [Apache License 2.0](LICENSES/Apache-2.0.txt) (`Apache-2.0`). In this checkout that covers the [reference client](src/secureRelay/client.mjs) and [shared encryption module](src/secureRelay/crypto.mjs).
 
-Future native apps will use GPL version 3 only. The planned Java SDK will use Apache 2.0. Third-party components retain their respective licences.
+Future native apps will use GPL version 3 only. The [Java SDK](sdk-java/), [Maverick example](examples/maverick/), [paired client](src/v2/client.js) and [v2 wire helpers](src/v2/wire.js) use Apache 2.0. Third-party components retain their respective licences.
 
 ## Run locally
 
@@ -38,7 +41,7 @@ docker run -d --name relay -p 127.0.0.1:8443:8443 \
 
 UID 1000 needs read access to the TLS files and write access to the private data volume. Keep TLS material outside source control. The standalone process reads the same environment variables with optional RELAY_DB and RELAY_HOST overrides. It listens on port 8443.
 
-## Register a source and browser recipient
+## V1 browser registration
 
 Source enrolment starts closed. Use a fresh source UUID and a private administrator terminal. The invite command prints a single-use secret valid for five minutes. Deliver it privately to that source.
 
@@ -60,7 +63,7 @@ docker exec relay node src/admin.js recipient "$SOURCE_ID" alice
 
 Closing registration invalidates all unused source invitations. Existing sources can reconnect. The recipient command prints a random password once. Give it privately to Alice. Open the interaction URL from the source and use Alice's credentials at the browser's HTTP Basic prompt over TLS. Browsers can cache credentials, so use a dedicated browser profile and avoid shared sessions.
 
-Each username belongs to one source. All registered recipients for that source can answer any of its requests if they have the link. Use one recipient per source when individual isolation is needed. Profile-targeted requests are rejected until a routing provider is available. Native device registration and pairing are separate future milestones.
+Each username belongs to one source. All registered recipients for that source can answer any of its requests if they have the link. Use one recipient per source when individual isolation is needed. Profile-targeted requests are rejected until a routing provider is available. V2 pairing uses a separate registry and is described in the pairing guide.
 
 ```sh
 docker exec relay node src/admin.js remove alice
@@ -69,7 +72,7 @@ docker exec relay node src/admin.js revoke "$SOURCE_ID"
 
 Revocation denies future access checks. Re-enrol with a fresh UUID. SQLite persists registrations and hashed credentials. Requests and tickets live in memory and are lost on restart. Stop the container before taking a consistent volume backup. Protect backups like the live registry.
 
-## Trust boundary
+## V1 trust boundary
 
 The relay sees the request form and serves browser code. Use a trusted operator and source. The browser encrypts responses for the source, but a compromised server could replace browser code. This version does not provide independently verified endpoint pairing. Never treat a request link alone as proof of origin.
 
