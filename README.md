@@ -2,10 +2,11 @@
 
 A self-hosted service for approvals and confidential input. No Jadaptive account or external identity service is required.
 
-**Phase 2 developer preview.** V2 pairs independent endpoints and encrypts both directions. The v1 browser flow remains available separately. Review the [milestones](https://github.com/jadaptive-ltd/secure-relay/milestones) before deploying.
+**Phase 3 developer preview.** V2 pairs independent endpoints and encrypts both directions. The v1 browser flow remains available separately. Review the [milestones](https://github.com/jadaptive-ltd/secure-relay/milestones) before deploying.
 
 ## Documentation
 
+- [Jadaptive Secure Relay for iOS and Android](mobile/README.md) covers native builds, pairing, device recovery and test coverage.
 - [Pairing and SDK setup](docs/pairing.md) covers independent registration policies, QR enrolment and Java and Node examples.
 - [Protocol v2](docs/protocol-v2.md) specifies the wire format, threat model, recovery and encryption limits.
 - [Maverick SSH MCP example](examples/maverick/README.md) provides a single-operator integration.

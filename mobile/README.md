@@ -1,0 +1,44 @@
+# Jadaptive Secure Relay for iOS and Android
+
+These GPL-3.0-only apps are v2 recipients. Use a test relay and disposable data until physical-device checks are complete. The apps check for requests while open. Background push, Activation sign-in and recipient invitation codes are outside this preview.
+
+<img src="screenshots/ios-home.png" width="270" alt="iOS first launch"> <img src="screenshots/ios-input.png" width="270" alt="iOS confidential input with a synthetic request">
+
+## Pair a phone
+
+1. Set up the [v2 relay and source](../docs/pairing.md) on an HTTPS control origin trusted by the phone. Register the Java or Node source, then disable further source registrations if desired. Set the recipient policy to `pairing`.
+2. On the source, display a fresh v2 QR code. Use `approval` for yes/no requests, `input` for private text, or `both` if necessary. Keep the QR private.
+3. Open Secure Relay and choose **Scan pairing code**. Check the origin, source signing key and requested access against the trusted application. Give it a distinctive local name and select **Allow and pair**.
+4. Compare the device signing key shown on the phone with the claim on the source. Confirm there before the offer expires. Repeat for additional sources or relays.
+5. Keep the app open. Check the local name, origin, prompt and deadline. Approving or sending requires enrolled biometrics. Denying sends false and cancelling private input sends null. The app clears private input on backgrounding. An unanswered request can return while valid. If delivery is uncertain, request a fresh interaction.
+
+## Remove or replace a device
+
+**Remove** deletes the local pairing and attempts signed channel revocation. If offline, disable the channel at the relay and remove the source pin. For a lost phone, disable its registered identities at each relay, remove the corresponding pins and pair again. A new installation cannot recover the old keys from the relay.
+
+Each origin and channel gets distinct keys. iOS stores CryptoKit private key material in the unlocked, device-only Keychain. Android uses Android Keystore signing and agreement keys. The app asks for biometrics before a positive response. This check is local to the app. The source receives a signed response and no biometric attestation.
+
+## Build and test
+
+[Mobile CI](../.github/workflows/mobile.yml) publishes a debug APK and a simulator application. These are development builds. For a physical iPhone, open `ios/SecureRelay.xcodeproj` in Xcode, select your development team and run on iOS 17+. Android requires API 31+, compile SDK 35, Java 17 and Gradle 8.11.1.
+
+Run from the repository root with Node 24. The generator writes disposable private keys to a local build directory. Never package or publish the fixture. Regenerate the fixture before each local test run.
+
+```sh
+npm ci
+mkdir -p mobile/android/build
+D=mobile/android/build
+node mobile/shared/fixture.cjs "$D/fixture.json"
+gradle -p mobile/android :app:assembleDebug :app:testDebugUnitTest --rerun-tasks
+node mobile/shared/fixture.cjs check "$D/fixture.json" "$D/reply"
+# With an unlocked Android test emulator
+gradle -p mobile/android :app:connectedDebugAndroidTest
+# On macOS
+swiftc mobile/ios/Relay/Wire.swift mobile/shared/main.swift -o "$D/interop"
+"$D/interop" "$D/fixture.json" "$D/swift-reply"
+node mobile/shared/fixture.cjs check "$D/fixture.json" "$D/swift-reply"
+```
+
+The shared tests check QR proof, request decryption, tamper and expiry rejection, then have the reference source verify and decrypt the native reply. Android instrumentation separately exercises signing and key agreement in Android Keystore, isolation, replay state and key removal.
+
+Before release, test both platforms on physical devices with real cameras and enrolled biometrics. Check refusal, cancellation, lock and unlock, process termination, relay revocation, expired requests and two identically named sources on different relays. Test each grant with the Java and Node sources. Never use production credentials for these checks.
