@@ -4,6 +4,12 @@ A self-hosted service for sending structured requests to a browser and returning
 
 **Phase 1 development preview.** This branch implements a single-process v1 relay. Review the [milestones](https://github.com/jadaptive-ltd/secure-relay/milestones) before deploying.
 
+## Documentation
+
+- [Protocol v1](docs/protocol-v1.md) covers enrolment, frames, response handling and limits.
+- [Operations](docs/operations.md) covers TLS passthrough, administration, backups, upgrades, migration and regression tests.
+- [Standalone relay CI](https://github.com/jadaptive-ltd/secure-relay/actions/workflows/phase1.yml) runs Node.js, Java, browser and Docker checks.
+
 ## Licensing
 
 The Secure Relay server and applications, including the browser app, use the [GNU GPL version 3 only](LICENSE) (`GPL-3.0-only`). This is the default for project code.
@@ -14,7 +20,7 @@ Future native apps will use GPL version 3 only. The planned Java SDK will use Ap
 
 ## Run locally
 
-Use Node.js 24 with npm and OpenSSL 3 or later on PATH. Run `npm ci` and `npm test`. The tests generate temporary TLS material and use loopback connections. Run `npm run build` after browser changes.
+Use Node.js 24 with npm and OpenSSL 3 or later on PATH. The full integration suite also requires JDK 25 and Playwright browsers. Run `npm ci` and `npm test`. The tests generate temporary TLS material and use loopback connections. Run `npm run build` after browser changes.
 
 ## Docker
 

@@ -10,6 +10,7 @@ WORKDIR /app
 COPY --from=build /app /app
 COPY LICENSE README.md ./
 COPY LICENSES/ LICENSES/
+COPY docs/ docs/
 RUN mkdir /data && chown node:node /data
 USER node
 ENV RELAY_HOST=0.0.0.0

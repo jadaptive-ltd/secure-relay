@@ -24,5 +24,5 @@ probe bootstrap
 docker restart "$cid"
 sleep 1
 probe reconnect
-docker exec -e NODE_EXTRA_CA_CERTS=/data/cert "$cid" node -e 'fetch("https://127.0.0.1:8443/api/v1/secure-relay/challenge",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"}).then(r=>{console.log(r.status);if(r.status!==403)process.exitCode=1})'
+docker exec -e NODE_EXTRA_CA_CERTS=/data/cert "$cid" node -e 'fetch("https://127.0.0.1:8443/api/v1/secure-relay/challenge",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({instanceId:"00000000-aaaa-bbbb-cccc-000000000001"})}).then(r=>{console.log(r.status);if(r.status!==403)process.exitCode=1})'
 echo SMOKE_OK
