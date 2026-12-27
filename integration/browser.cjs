@@ -98,3 +98,47 @@ for (const engine of ["chromium","firefox","webkit"]) {
     assert(await page.locator("#response").isHidden());
   });
 }
+
+// Only use disposable identities for link checks. No URL or QR values in diagnostics.
+test("pairing page hides fragment, clears on claim and rejects expired offers", {timeout:45000},async t=>{
+  const {control,provider}=await fixture(t,undefined,true);
+  const {Endpoint,generateIdentity}=require("../src/v2/client");
+  const {hash,nonce}=require("../src/v2/wire");
+  const a=new Endpoint(control,"source",generateIdentity(),":memory:");
+  const b=new Endpoint(control,"recipient",generateIdentity(),":memory:");
+  t.after(()=>{a.close(); b.close()});
+  provider.v2.configure("source","invitation");
+  provider.v2.configure("recipient","pairing");
+  await a.register(provider.v2.invite("source"));
+  const browser=await playwright.chromium.launch({timeout:15000});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({ignoreHTTPSErrors:true});
+  page.setDefaultTimeout(6000);
+  const ticket=nonce(),secret=nonce(),commit=hash(ticket);
+  const raw=await a.sign("offer",{commit,grant:"both",browser:true});
+  await a.send(raw);
+  let leaked=false;
+  page.on("request",r=>{
+    const wire=r.url().split("#")[0]+(r.postData()||"")+JSON.stringify(r.headers());
+    if(wire.includes(ticket)||wire.includes(secret)) leaked=true;
+  });
+  await page.goto(control+"/pair#"+ticket+"."+secret);
+  await page.locator("canvas").waitFor({state:"visible"});
+  assert.ok(page.url()===control+"/pair");
+  assert.ok(!leaked);
+  await b.claim(["sr2",raw,ticket,secret].join(":"),()=>true);
+  await page.getByText("Confirm your phone",{exact:true}).waitFor();
+  assert.equal(await page.locator("canvas").isVisible(),false);
+  const lookup=(commit,origin=control)=>fetch(control+"/pair/offer",{
+    method:"POST",headers:{origin,"content-type":"application/json"},body:JSON.stringify({commit})
+  });
+  assert.deepEqual(await (await lookup(commit)).json(),{claimed:true});
+  assert.equal((await lookup(commit,"https://other.example")).status,403);
+  const local=await a.offer("both");
+  assert.equal((await lookup(hash(local.qr.split(":")[2]))).status,410);
+  const short=hash(nonce());
+  await a.send(await a.sign("offer",{commit:short,grant:"both",browser:true,exp:Date.now()+1200}));
+  assert.equal((await lookup(short)).status,200);
+  await new Promise(resolve=>setTimeout(resolve,1300));
+  assert.equal((await lookup(short)).status,410);
+});

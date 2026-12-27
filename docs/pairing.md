@@ -67,3 +67,9 @@ Use Identity.generate once per installation. Persist both private JWKs and the C
 ## Verification
 
 Run `npm test`, `docker build -t secure-relay:phase2 .` and `npm run paired` with Docker, Maven, Node 24, OpenSSL and a JDK on PATH. The disposable Docker test generates a real QR matrix, decodes it and runs both clients using loopback TLS. The older v1 browser suite still requires JDK 25. See [Maverick SSH MCP integration](../examples/maverick/README.md).
+
+## Temporary browser QR display
+
+On an explicitly shared HTTPS origin, a source can add `browser: true` to its signed offer and present a private link of the form `/pair#ticket.secret`. The page clears the fragment, computes the ticket commitment locally and posts only that commitment to `/pair/offer`. It renders the original QR with the signed packet in a local canvas. The server stops returning the packet on claim, expiry or source revocation. Only the source can confirm the device.
+
+Use this mode only if you trust the relay and its gateway to deliver the page code. Keep the whole link private. Anyone with it can attempt to claim the offer. Check the phone key independently before confirming. The local QR option avoids this additional browser trust. Refreshing the page after the fragment is stripped requires opening the private link again before expiry.

@@ -7,7 +7,7 @@
     "node": ">=24"
   },
   "scripts": {
-    "build": "esbuild src/secureRelay/browser.mjs --bundle --minify --target=es2022 --outfile=dist/secure-relay.js",
+    "build": "esbuild src/secureRelay/browser.mjs --bundle --minify --target=es2022 --outfile=dist/secure-relay.js && esbuild src/pair.mjs --bundle --minify --target=es2022 --outfile=dist/pair.js",
     "test": "npm run build && node --test",
     "start": "node src/server.js",
     "integration": "npm run build && node --test integration/browser.cjs",

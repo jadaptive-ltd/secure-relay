@@ -39,7 +39,18 @@ function server({control, browser, provider, https, external, sharedHost=false, 
     if (!relay.limit((isApi ? "api:" : "ui:")+req.ip, isApi ? 60 : 180))
       return reply.code(429).send();
   });
-  require("./v2/server").install(app,control,provider.v2,external);
+  if (sharedHost) {
+    const asset = (url,file,type) => {
+      const contents = readFileSync(__dirname+"/"+file);
+      app.get(url,async (_,reply)=>reply.header("X-Robots-Tag","noindex, nofollow")
+        .header("Cross-Origin-Resource-Policy","same-origin").type(type).send(contents));
+    };
+    asset("/pair","pair.html","text/html; charset=utf-8");
+    asset("/pair/app.js","../dist/pair.js","application/javascript");
+    asset("/pair/style.css","pair.css","text/css");
+    asset("/pair/mark.png","jadaptive-logo.png","image/png");
+  }
+  require("./v2/server").install(app,control,provider.v2,external,sharedHost);
   app.post(prefix+"enrol", {bodyLimit:2048}, async (req, reply) => {
     const {instanceId,publicKey,proof} = req.body || {};
     const bearer = /^Bearer ([A-Za-z0-9_-]{20,512})$/.exec(req.headers.authorization || "");

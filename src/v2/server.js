@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 const {endpoint,grants,check,validId,hash,verify,same} = require("./wire");
 
-function install(app,origin,registry,external) {
+function install(app,origin,registry,external,sharedHost=false) {
   const pairs = new Map(), requests = new Map();
   function prune(map,now) {
     for (const [id,r] of map) if (r.exp <= now) map.delete(id);
@@ -12,6 +12,20 @@ function install(app,origin,registry,external) {
   },15000);
   cleanup.unref();
   app.addHook("onClose",async ()=>clearInterval(cleanup));
+  // Only signed, deliberately browser-enabled offers can be displayed.
+  // Lookup uses the existing ticket commitment. Both QR secrets stay in the fragment.
+  if (sharedHost) app.post("/pair/offer",{bodyLimit:128},async (req,reply)=>{
+    const commit=req.body?.commit;
+    if (!registry || req.headers.origin!==origin || !validId(commit)) return reply.code(403).send();
+    for (const pair of pairs.values()) {
+      const p=pair.offer;
+      if (p.commit!==commit || p.browser!==true || p.role!=="source" || pair.exp<=Date.now()
+          || !registry.active(p)) continue;
+      if (pair.claim) return {claimed:true};
+      return {packet:pair.raw,exp:pair.exp};
+    }
+    return reply.code(410).send();
+  });
   async function dispatch(raw) {
     const p = await verify(raw,origin);
     const now = Date.now();
@@ -42,6 +56,7 @@ function install(app,origin,registry,external) {
     check(registry.active(p));
     registry.consume(p);
     if (op === "offer") {
+      if (p.browser!==undefined) check(sharedHost && p.browser===true && p.role==="source" && exp<=now+120000);
       check(grants.includes(p.grant) && validId(p.commit) && pairs.size<1024 && !pairs.has(id));
       pairs.set(id,{offer:p,raw,exp});
       return {};

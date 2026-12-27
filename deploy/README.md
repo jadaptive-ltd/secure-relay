@@ -7,7 +7,7 @@ This example targets Docker Standalone on Linux amd64 with one trusted Maverick 
 1. Import both images on the Docker endpoint. With shell access, run `docker load -i relay-images.tar.gz`. To build from source instead, use `docker build -t secure-relay:gateway-preview .` here and `docker/relay/build.sh` in the [Maverick feature checkout](https://github.com/jadaptive-ltd/maverick-ssh-mcp/tree/feature/secure-relay) with its Java and Maven prerequisites.
 2. In Portainer add a stack named `relay`. Paste [portainer.yaml](portainer.yaml). Set `AEGIS_NETWORK` to the existing Docker network name and set `MCP_TOKEN` to a fresh high-entropy secret such as the output of `openssl rand -hex 32`. Restrict access to Portainer and Docker administrators. This token is for MCP access, separate from enrolment. The container also supports a mounted MCP_TOKEN_FILE instead.
 3. Deploy. Maverick waits for its first pairing. Preserve both volumes across upgrades. Use one replica of each service. A relay restart clears pending prompts.
-4. Configure the Aegis virtual host `relay.jadaptive.io` with a valid public HTTPS certificate. Forward POST `/api/v2/secure-relay` unchanged to `http://jadaptive-secure-relay:8443`. Keep the original Host header. No path rewrite, redirect, injected Origin header or interactive gateway login. Exclude headers, request bodies and URLs from request logs. The relay counts requests by proxy peer IP so apply per-client limits at the gateway. Allow DNS resolution and HTTPS access to the public origin from both the Maverick container and phone.
+4. Configure the Aegis virtual host `relay.jadaptive.io` with a valid public HTTPS certificate. Forward POST `/api/v2/secure-relay` and the `/pair` page and its `/pair/*` assets and lookup route unchanged to `http://jadaptive-secure-relay:8443`. Keep the original Host header. Preserve browser Origin on the pairing lookup. Do not inject Origin into API traffic, rewrite paths, redirect or require interactive gateway login. Exclude headers, request bodies and URLs from request logs. The relay counts requests by proxy peer IP so apply per-client limits at the gateway. Allow DNS resolution and HTTPS access to the public origin from both the Maverick container and phone.
 5. Verify an empty JSON POST from a trusted workstation. Expect HTTP 403 with a JSON denial. A 404 suggests Host or routing issues. The root URL has no enrolment page.
 
 ```sh
@@ -20,10 +20,10 @@ Use a trusted terminal on the Docker host. Check the actual container names in P
 
 ```sh
 sh register.sh relay-relay-1 relay-maverick-1
-docker exec -it relay-maverick-1 maverick --secure-relay-pair
+docker exec -it relay-maverick-1 maverick --secure-relay-pair-browser
 ```
 
-Scan the terminal QR with the [Android preview](https://github.com/jadaptive-ltd/secure-relay/actions/runs/52137029592/artifacts/17986504186). Zoom out if the QR wraps. Check the origin, signing key and grant, choose a local name and tap **Allow and pair**. Compare the device signing key and confirm on the terminal. The offer expires after two minutes. A trusted public gateway certificate needs no local certificate option.
+Open the private link on your computer and scan the browser QR with the [Android preview](https://github.com/jadaptive-ltd/secure-relay/actions/runs/52137029592/artifacts/17986504186). Use `--secure-relay-pair` instead for an entirely local QR. Check the origin, signing key and grant, choose a local name and tap **Allow and pair**. Compare the device signing key and confirm on the terminal. The offer expires after two minutes. A trusted public gateway certificate needs no local certificate option.
 
 Keep the phone app open. To trigger a harmless 60-second approval without making an SSH connection, run
 

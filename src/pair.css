@@ -1,0 +1,10 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+*{box-sizing:border-box}
+body{margin:0;background:#101314;color:#f8fafa;font:16px/1.5 system-ui,sans-serif}
+main{width:min(100%,540px);padding:clamp(16px,4vh,42px) 24px;margin:auto;text-align:center}
+header{display:flex;align-items:center;justify-content:space-between;color:#48deac;font-weight:600;border-bottom:1px solid #313b3a;padding-bottom:14px}
+h1{font-size:clamp(24px,4vh,32px);line-height:1.15;letter-spacing:-.03em;margin:24px 0 12px}
+p{color:#cbd4d3;margin:0 auto 18px;max-width:420px}
+canvas{width:min(100%,55vh);height:auto;image-rendering:pixelated;border-radius:10px}
+#timer{color:#48deac;margin-top:10px;font-weight:600;font-variant-numeric:tabular-nums}
+footer{color:#acb7b6;font-size:14px;margin-top:16px}
