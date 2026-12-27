@@ -66,7 +66,7 @@ function safeForm(form) {
     challenge: form.challenge, fields, actions, suite, version: 1 };
 }
 
-function createRelay({ origin, authenticate, permits, logger, mobile, clock = Date.now }) {
+function createRelay({ origin, authenticate, permits, logger, mobile, broker, sharedLimit, clock = Date.now }) {
   const websocket = new WebSocketServer({ noServer: true, maxPayload: maxBody, perMessageDeflate: false });
   const clients = new Map();
   const shares = new Map();
@@ -118,7 +118,14 @@ function createRelay({ origin, authenticate, permits, logger, mobile, clock = Da
     return true;
   }
 
+  const closing = new Set();
   function relinquish(client) {
+    if (broker && !client.detached) {
+      client.detached = true;
+      const task = broker.detach(client.instanceId,client.connection).catch(()=>{});
+      closing.add(task);
+      task.finally(()=>closing.delete(task));
+    }
     if (clients.get(client.instanceId) === client) clients.delete(client.instanceId);
     for (const share of shares.values()) {
       if (share.client === client && ["open", "pending"].includes(state(share))) {
@@ -138,6 +145,8 @@ function createRelay({ origin, authenticate, permits, logger, mobile, clock = Da
     for (const [key, item] of tickets) if (item.expires <= now) tickets.delete(key);
     for (const [key, item] of rates) if (item.until <= now) rates.delete(key);
     for (const client of clients.values()) {
+      if (broker) broker.renew(client.instanceId,client.connection)
+        .then(ok=>{ if (!ok) client.terminate(); }).catch(()=>client.terminate());
       if (!client.alive || client.authorizedUntil <= now) client.terminate();
       else {
         client.alive = false;
@@ -152,19 +161,24 @@ function createRelay({ origin, authenticate, permits, logger, mobile, clock = Da
     const identity = await authenticate(instanceId);
     if (!identity || !await permits(instanceId)) return null;
     const value = random();
+    if (broker) return await broker.save("challenge",digest(value),instanceId) ? value : null;
     challenges.set(digest(value), { identity, instanceId, expires: clock() + 30000 });
     return value;
   }
 
   async function issue(instanceId, value, signature) {
     if (typeof value !== "string" || !capability.test(value) || !encode(signature, 64)) return null;
-    const stored = challenges.get(digest(value));
-    if (!stored || stored.instanceId !== instanceId || stored.expires <= clock()) return null;
+    const saved = broker && await broker.consume("challenge",digest(value));
+    if (broker && (!saved || saved.source!==instanceId)) return null;
+    const stored = broker ? saved && {identity:await authenticate(saved.source),instanceId,expires:+saved.expires}
+      : challenges.get(digest(value));
+    if (!stored?.identity || stored.instanceId !== instanceId || stored.expires <= clock()) return null;
     challenges.delete(digest(value));
     const proof = Buffer.from("jadaptive.secure-relay.proof.v1\n" + instanceId + "\n" + value);
     if (!crypto.verify(null, proof, stored.identity, Buffer.from(signature, "base64url"))
         || !await permits(instanceId) || tickets.size >= 2048) return null;
     const token = random();
+    if (broker) return await broker.save("ticket",digest(token),instanceId) ? token : null;
     tickets.set(digest(token), { instanceId, expires: clock() + 30000 });
     return token;
   }
@@ -175,26 +189,34 @@ function createRelay({ origin, authenticate, permits, logger, mobile, clock = Da
     const match = /^Relay ([A-Za-z0-9_-]{43})$/.exec(request.headers.authorization || "");
     if (!match) { reject(); return true; }
     const key = digest(match[1]);
-    const ticket = tickets.get(key);
+    const saved = broker && await broker.consume("ticket",key);
+    const ticket = broker ? saved && {instanceId:saved.source,expires:+saved.expires} : tickets.get(key);
     tickets.delete(key);
     if (!ticket || ticket.expires <= clock() || !await permits(ticket.instanceId) || clients.size >= 128) {
       reject(); return true;
     }
+    const connection = random();
+    if (broker) await broker.attach(ticket.instanceId,connection);
     websocket.handleUpgrade(request, socket, head, (client) => {
       const previous = clients.get(ticket.instanceId);
       if (previous) { relinquish(previous); previous.close(1000); }
       clients.set(ticket.instanceId, client);
       client.instanceId = ticket.instanceId;
+      client.connection = connection;
       client.authorizedUntil = clock() + 15 * 60000;
       client.alive = true;
       client.on("pong", () => { client.alive = true; });
       client.on("error", () => client.terminate());
-      client.on("close", () => relinquish(client));
+      // Drain an outcome sent immediately before the peer closes.
+      client.on("close", () => frames.then(()=>relinquish(client)));
       // Serialise shares with withdrawals while identity lookup is in progress.
       let frames = Promise.resolve();
       client.on("message", (raw, binary) => {
         if (binary || !limit("node:" + ticket.instanceId, 120)) return client.close(1008);
-        frames = frames.then(() => handle(client, JSON.parse(raw.toString())))
+        frames = frames.then(async () => {
+          if (sharedLimit && !await sharedLimit("node:"+ticket.instanceId,120)) return client.close(1008);
+          return handle(client, JSON.parse(raw.toString()));
+        })
           .catch(() => client.close(1008));
       });
       send(client, { type: "connected", instanceId: ticket.instanceId });
@@ -204,8 +226,9 @@ function createRelay({ origin, authenticate, permits, logger, mobile, clock = Da
 
   async function handle(client, message) {
     if (!message || typeof message.id !== "string" || !/^[a-zA-Z0-9_-]{1,64}$/.test(message.id)) return client.close(1008);
-    if (!await permits(client.instanceId)) return client.close(1008);
-    if (clients.get(client.instanceId) !== client || client.readyState !== WebSocket.OPEN) return;
+    if (!await permits(client.instanceId) || (broker && !await broker.connected(client.instanceId,client.connection))) return client.close(1008);
+    if (clients.get(client.instanceId) !== client ||
+        (client.readyState !== WebSocket.OPEN && message.type!=="outcome" && message.type!=="withdraw")) return;
     const owned = [...shares.values()].filter((share) => share.client === client && share.id === message.id);
     if (message.type === "share") {
       const form = safeForm(message.form);
@@ -248,6 +271,7 @@ function createRelay({ origin, authenticate, permits, logger, mobile, clock = Da
       const expires = clock() + message.ttl * 1000;
       const share = { client, id: message.id, trace: digest(message.id).slice(0, 16),
         expires, status: "open", form, recipient, version, mobileId };
+      if (broker && !await broker.publish(digest(token),share)) return rejectShare("relay_capacity");
       shares.set(digest(token), share);
       notify(share);
       audit("secure_relay_shared", share, "open");
@@ -266,12 +290,14 @@ function createRelay({ origin, authenticate, permits, logger, mobile, clock = Da
         if (state(share) !== "pending") return;
         share.form = form;
         share.status = "open";
+        if (broker && !await broker.outcome(share)) return client.close(1008);
         notify(share);
       } else if (["complete", "rejected", "cancelled"].includes(message.outcome)) {
         if (message.reason !== undefined &&
             (message.outcome === "complete" || !negativeReasons.has(message.reason))) return;
         share.status = message.reason || message.outcome;
         share.form = null;
+        if (broker) await broker.outcome(share);
         if (message.outcome !== "complete") audit("secure_relay_negative_outcome", share, share.status);
       }
     } else if (message.type === "withdraw") {
@@ -280,16 +306,26 @@ function createRelay({ origin, authenticate, permits, logger, mobile, clock = Da
       if (message.reason !== undefined && !negativeReasons.has(message.reason)) return;
       share.status = message.reason || "cancelled";
       share.form = null;
+      if (broker) await broker.outcome(share);
       audit("secure_relay_withdrawn", share, share.status);
     } else client.close(1008);
   }
 
+  const remote = token=>typeof token==="string" && capability.test(token)
+    ? broker.lookup(digest(token)) : Promise.resolve(null);
   async function submit(token, body) {
-    const share = lookup(token);
-    if (state(share) !== "open") return state(share) === "pending" ? "duplicate" : state(share);
+    const share = broker ? await remote(token) : lookup(token);
+    const status = broker ? share?.status ?? "invalid" : state(share);
+    if (status!=="open") return status==="pending" ? "duplicate" : status;
     if (!body || body.version !== 1 || body.suite !== suite || body.challenge !== share.form.challenge
         || !encode(body.kem, 1120) || !encode(body.nonce, 12)
         || !plainText(body.ciphertext, 12000) || !/^[A-Za-z0-9_-]{22,12000}$/.test(body.ciphertext)) return "bad";
+    if (broker) {
+      if (!await permits(share.source)) return "unavailable";
+      const {challenge,kem,nonce,ciphertext} = body;
+      return await broker.submit(share,{type:"submission",id:share.id,version:1,suite,
+        challenge,kem,nonce,ciphertext}) ? "pending" : "duplicate";
+    }
     if (!await permits(share.client.instanceId)) {
       share.client.close(1008); return "unavailable";
     }
@@ -304,6 +340,36 @@ function createRelay({ origin, authenticate, permits, logger, mobile, clock = Da
     return state(share);
   }
 
+  // Mongo notifications accelerate delivery. Reconcile missed events while
+  // sockets are live. A single conditional take prevents duplicate sends.
+  const connections = ()=>[...clients.values()].map(c=>c.connection);
+  async function deliver(key) {
+    if (!clients.size || !shares.has(key)) return;
+    const row = await broker.take(key,connections());
+    if (!row) return;
+    const share = shares.get(key);
+    const client = clients.get(row.source);
+    if (!client || client!==share?.client || client.connection!==row.connection ||
+        state(share)!=="open" || share.form.challenge!==row.submission.challenge) return;
+    try {
+      if (!await permits(row.source) || !await broker.connected(row.source,row.connection))
+        return client.terminate();
+      if (state(share)!=="open" || client!==clients.get(row.source)) return;
+      share.status = "pending";
+      if (!send(client,row.submission)) client.terminate();
+    } catch { client.terminate(); }
+  }
+  const stop = broker?.watch(key=>deliver(key).catch(()=>{}));
+  let busy = false;
+  const poll = broker && setInterval(async ()=>{
+    if (!clients.size || busy) return;
+    busy = true;
+    try {
+      for (const row of await broker.pending(connections())) await deliver(row._id);
+    } catch { /* retry until lease expires */ }
+    finally { busy = false; }
+  },1500);
+  poll?.unref();
   return {
     challenge, issue, upgrade, submit, limit,
     allows(token, sub, version) {
@@ -321,12 +387,19 @@ function createRelay({ origin, authenticate, permits, logger, mobile, clock = Da
       return s && s.recipient === sub && state(s) === "open" ? token : null;
     },
     owner(token) {
+      if (broker) return remote(token).then(row=>row?.source);
       const share = lookup(token);
       if (!share) return null;
       state(share);
       return share.client.instanceId;
     },
     async view(token) {
+      if (broker) {
+        const row = await remote(token);
+        if (row?.status!=="open") return {status:row?.status ?? "invalid"};
+        if (!await permits(row.source)) return {status:"unavailable"};
+        return {status:"open",id:row.id,expires:+row.deadline,form:row.form};
+      }
       const share = lookup(token);
       if (state(share) === "open" && !await permits(share.client.instanceId)) {
         share.client.close(1008);
@@ -335,10 +408,16 @@ function createRelay({ origin, authenticate, permits, logger, mobile, clock = Da
       const status = state(share);
       return status === "open" ? { status, id: share.id, expires: share.expires, form: share.form } : { status };
     },
-    close() {
+    async close() {
       clearInterval(cleanup);
-      for (const client of clients.values()) client.terminate();
+      clearInterval(poll);
+      for (const client of clients.values()) {
+        relinquish(client);
+        client.terminate();
+      }
       websocket.close();
+      await stop?.();
+      await Promise.all(closing);
     }
   };
 }

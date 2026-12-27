@@ -19,8 +19,9 @@ async function open(t,engine,username,password) {
   return page;
 }
 
-test("JDK 25 enrolment, WSS, Chromium response and Java decryption", {timeout:60000},async t=>{
-  const {dir,control,provider,browser} = await fixture(t);
+for (const cluster of process.env.RELAY_TEST_MONGO ? [false,true] : [false])
+test("JDK 25 enrolment, WSS, Chromium response and Java decryption, cluster="+cluster, {timeout:60000},async t=>{
+  const {dir,control,provider,browser} = await fixture(t,undefined,false,cluster);
   const id = randomUUID();
   execFileSync("keytool",["-importcert","-noprompt","-file",dir+"/cert","-keystore",dir+"/test.p12",
     "-storepass","changeit"],{stdio:"ignore"});
@@ -30,10 +31,10 @@ test("JDK 25 enrolment, WSS, Chromium response and Java decryption", {timeout:60
   const exited = once(child,"exit");
   t.after(()=>child.kill());
   const lines = createInterface({input:child.stdout});
-  child.stdin.end(provider.invite(id)+"\n");
+  child.stdin.end(await provider.invite(id)+"\n");
   const {value:url} = await lines[Symbol.asyncIterator]().next();
   assert(url && url.startsWith(browser+"/s/"));
-  const page = await open(t,"chromium","tester",provider.recipient(id,"tester"));
+  const page = await open(t,"chromium","tester",await provider.recipient(id,"tester"));
   await page.goto(url);
   await page.getByLabel("Test input").fill("synthetic-check");
   await page.getByText("Submit",{exact:true}).click();

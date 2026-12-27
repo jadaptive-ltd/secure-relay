@@ -18,7 +18,7 @@ function server({control, browser, provider, https, identity, external, sharedHo
     throw Error("Configure TLS or a private HTTP listener behind a TLS gateway");
   const app = fastify({ ...(gateway ? {} : {https}), bodyLimit: maxBody });
   const relay = createRelay({
-    origin: browser,
+    origin: browser, broker:provider.broker, sharedLimit:provider.v2?.limit,
     authenticate: id => provider.authenticate(id),
     permits: id => provider.permits(id)
   });
@@ -53,10 +53,6 @@ function server({control, browser, provider, https, identity, external, sharedHo
   }
   require("./v2/server").install(app,control,provider.v2,identity ?? require("./identity").singleUser(external),sharedHost);
   app.addHook("preClose", async () => relay.close());
-  if (provider.pairedOnly) {
-    app.server.on("upgrade",(_,socket)=>socket.destroy());
-    return app;
-  }
   app.post(prefix+"enrol", {bodyLimit:2048}, async (req, reply) => {
     const {instanceId,publicKey,proof} = req.body || {};
     const bearer = /^Bearer ([A-Za-z0-9_-]{20,512})$/.exec(req.headers.authorization || "");
@@ -84,12 +80,16 @@ function server({control, browser, provider, https, identity, external, sharedHo
   app.server.on("upgrade",(req,socket,head) => {
     if (req.headers.host !== api.host || req.url !== socketPath || "origin" in req.headers || "sec-fetch-site" in req.headers ||
         !relay.limit("upgrade:"+socket.remoteAddress,60)) return socket.destroy();
-    relay.upgrade(req,socket,head).catch(() => socket.destroy());
+    (async ()=>{
+      if (provider.v2?.limit && !await provider.v2.limit("upgrade:"+socket.remoteAddress,60))
+        return socket.destroy();
+      await relay.upgrade(req,socket,head);
+    })().catch(()=>socket.destroy());
   });
   app.get("/secure-relay.js",async (_,reply) => reply.type("application/javascript").send(bundle));
   app.get("/style.css",async (_,reply) => reply.type("text/css").send(css));
   async function guard(req,reply) {
-    const id = relay.owner(req.params.token);
+    const id = await relay.owner(req.params.token);
     if (!id) return reply.code(404).send();
     if (!await provider.authorize(id,req.headers.authorization))
       return reply.header("WWW-Authenticate",'Basic realm="Secure Relay"').code(401).send();
@@ -99,7 +99,7 @@ function server({control, browser, provider, https, identity, external, sharedHo
   app.post("/s/:token/response",{preHandler:guard}, async (req,reply) => {
     if (req.headers.origin !== browser || req.headers["content-type"] !== "application/json")
       return reply.code(403).send();
-    if (!relay.limit("submit:"+req.ip,30)) return reply.code(429).send();
+    if (!await (provider.v2?.limit ?? relay.limit)("submit:"+req.ip,30)) return reply.code(429).send();
     const status = await relay.submit(req.params.token,req.body);
     return reply.code(status === "bad" ? 400 : status === "pending" ? 202 : 409).send({status});
   });

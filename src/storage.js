@@ -2,7 +2,7 @@
 // Embedded use can pass a native Db (e.g. mongoose.connection.db).
 async function shared(db,origin) {
   const v2 = await require("./v2/mongo").mongo(db,origin);
-  return {v2,pairedOnly:true,close:async()=>{}};
+  return {v2,...await require('./browserStore').browserStore(db),close:async()=>{}};
 }
 async function open(env=process.env) {
   if (!env.RELAY_STORAGE || env.RELAY_STORAGE==="sqlite") {

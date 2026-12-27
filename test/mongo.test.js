@@ -132,7 +132,7 @@ test("two relay listeners share MongoDB without affinity", {skip:!uri,timeout:30
   assert.equal((await b.reg.list()).channels.length,1);
   assert(await a.reg.limit("test",1));
   assert(!await b.reg.limit("test",1));
-  await assert.rejects(post(b.port,{},"/api/v1/secure-relay/challenge"),/404/);
+  await assert.rejects(post(b.port,{},"/api/v1/secure-relay/challenge"),/403/);
   await b.stop();
   await db.command({ping:1});
 });

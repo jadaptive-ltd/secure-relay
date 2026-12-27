@@ -22,6 +22,11 @@ jobs:
           done
           docker exec relay-db mongosh --quiet --eval 'rs.initiate({_id:"rs0",members:[{_id:0,host:"localhost:27017"}]})'
           docker exec relay-db mongosh --quiet --eval 'while(!db.hello().isWritablePrimary) sleep(200)'
-      - run: npm test
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: '25'
+      - run: npx playwright install --with-deps --only-shell chromium
+      - run: npm test && node --test --test-name-pattern='cluster=true' integration/browser.cjs
         env:
           RELAY_TEST_MONGO: mongodb://127.0.0.1:27017/?directConnection=true

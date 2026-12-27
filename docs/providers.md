@@ -4,7 +4,7 @@ The default single-user relay uses SQLite for registration, replay and channel r
 
 ## Shared storage preview
 
-MongoDB currently supports **v2 only**, including the optional browser QR page. The v1 browser approval and WebSocket endpoints are disabled in this mode pending [#24](https://github.com/jadaptive-ltd/secure-relay/issues/24). Existing v2 clients still pin peers per channel. Workspace device discovery and hosted identity are separate work.
+MongoDB supports v1 browser approvals and v2 paired clients. Browser links work on any replica. A change stream wakes the WebSocket owner and a 1.5 second reconciliation loop handles missed events. A disconnect invalidates outstanding links. After abrupt failure, a 45 second lease bounds detection. Reconnect and issue a fresh request if delivery is uncertain. Forms and links can contain sensitive display data. Exclude transient collections from backups. Existing v2 clients still pin peers per channel. Workspace device discovery and hosted identity are separate work.
 
 Use a transaction-capable replica set or sharded deployment with unsharded relay collections. A standalone mongod is unsupported. Use one dedicated database per relay origin, with a database-scoped readWrite account that can initialise collections and indexes. Give every replica and the admin CLI the same settings.
 
