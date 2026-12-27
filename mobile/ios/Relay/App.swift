@@ -14,6 +14,7 @@ let panel = Color(red:0.11,green:0.134,blue:0.138)
 struct Home:View {
     @Environment(\.scenePhase) var phase
     @AppStorage("pins") var stored = Data()
+    @State var foreground=false
     @State var scanning = false
     @State var offer:Offer?
     @State var prompt:Prompt?
@@ -52,7 +53,8 @@ struct Home:View {
                 Image(systemName:"lock.shield").font(.largeTitle).foregroundStyle(emerald)
             }
         }
-        .onChange(of:phase) { _,value in
+        .onChange(of:phase,initial:true) { _,value in
+            foreground = value == .active
             if value == .background { secret=""; prompt=nil }
             if value == .active { pollTime=0 }
         }
@@ -60,7 +62,7 @@ struct Home:View {
             while !Task.isCancelled {
                 now=clockMS
                 if let p=prompt,p.exp<=now {prompt=nil; secret=""; status="Request expired."}
-                if phase == .active && prompt==nil && offer==nil && !busy && !scanning && now>=pollTime {
+                if foreground && prompt==nil && offer==nil && !busy && !scanning && now>=pollTime {
                     pollTime=now+Int64(max(5,pins.count*3))*1000
                     Task { await poll() }
                 }
@@ -180,12 +182,12 @@ struct Home:View {
     }
     func poll() async {
         for p in pins {
-            guard phase == .active && !scanning && !busy && offer==nil && prompt==nil else{return}
+            guard foreground && !scanning && !busy && offer==nil && prompt==nil else{return}
             do {
                 let c=try Vault.load(p)
                 if let packet=try await Transport.post(p,c.packet("poll")) {
                     let t=try c.open(packet)
-                    guard pins.contains(p),phase == .active,!scanning,!busy,offer==nil,prompt==nil,Vault.available(t) else {continue}
+                    guard pins.contains(p),foreground,!scanning,!busy,offer==nil,prompt==nil,Vault.available(t) else {continue}
                     status=""; prompt=t
                 }
             } catch { status="Cannot reach or verify "+p.name+". If keys were lost, remove and pair again." }

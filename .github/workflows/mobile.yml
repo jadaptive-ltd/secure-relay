@@ -79,11 +79,19 @@ jobs:
           set -eo pipefail
           sudo chgrp "$(id -gn)" /dev/kvm && sudo chmod g+rw /dev/kvm
           export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
-          sdkmanager "emulator" "system-images;android-35;google_apis;x86_64"
-          echo no | avdmanager create avd -n relay -k "system-images;android-35;google_apis;x86_64"
-          emulator -avd relay -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot >"$RUNNER_TEMP/boot.log" 2>&1 &
-          timeout 200 adb wait-for-device
-          timeout 240 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do sleep 2; done'
+          sdkmanager "emulator" "system-images;android-35;default;x86_64"
+          echo no | avdmanager create avd -n relay -k "system-images;android-35;default;x86_64"
+          adb start-server
+          emulator -avd relay -port 5554 -no-window -no-audio -no-boot-anim -gpu swiftshader -no-snapshot -no-metrics -memory 2048 >"$RUNNER_TEMP/boot.log" 2>&1 &
+          pid=$!
+          for i in {1..120}; do
+            if ! kill -0 "$pid" || [ "$i" = 120 ]; then
+              tail -15 "$RUNNER_TEMP/boot.log" | while read -r line; do echo "::error::$line"; done
+              exit 1
+            fi
+            if timeout 5 adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | grep -q 1; then break; fi
+            sleep 2
+          done
           adb shell input keyevent 82
           gradle -p mobile/android --console=plain :app:connectedDebugAndroidTest 2>&1 | tee "$RUNNER_TEMP/device.log" || {
             grep -E 'Exception|Error|FAILED|^e: |at com.jadaptive' "$RUNNER_TEMP/device.log" | head -20 | while read -r line; do echo "::error::$line"; done
