@@ -1,0 +1,28 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package com.jadaptive.relay
+
+import org.junit.Test
+import org.junit.Assert.*
+import java.io.File
+import java.security.*
+import java.security.spec.PKCS8EncodedKeySpec
+
+class WireTest {
+    @Test fun signedFixture() {
+        val f=Json(File("../build/fixture.json").readText())
+        val now=f.getLong("now")
+        val offer=Offer(f.getString("qr"),now)
+        fun pair(k:String)=KeyPair(ec(f.getJSONObject("peer").getString(k)),
+            KeyFactory.getInstance("EC").generatePrivate(PKCS8EncodedKeySpec(decode(f.getString(k)))))
+        val c=Client(offer.pin,pair("sign"),pair("box"))
+        assertEquals(f.getString("proof"),offer.proof(c.sign,c.box,f.getString("id")))
+        val raw=f.getString("request")
+        val task=c.open(raw,now)
+        assertEquals("Enter the test code",task.prompt)
+        assertTrue(runCatching{c.open(raw,now+60001)}.isFailure)
+        assertTrue(runCatching{c.open(raw+"x",now)}.isFailure)
+        val wrong=Client(offer.pin.copy(origin="https://other.example.org"),c.signing,c.encryption)
+        assertTrue(runCatching{wrong.open(raw,now)}.isFailure)
+        File("../build/reply").writeText(c.answer(task,"fixture answer",now))
+    }
+}

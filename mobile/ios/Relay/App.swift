@@ -1,0 +1,224 @@
+// SPDX-License-Identifier: GPL-3.0-only
+import SwiftUI
+import LocalAuthentication
+import AVFoundation
+
+let emerald = Color(red:0.28,green:0.87,blue:0.67)
+let canvasColor = Color(red:0.063,green:0.075,blue:0.08)
+let panel = Color(red:0.11,green:0.134,blue:0.138)
+
+@main struct SecureRelay:App {
+    var body:some Scene { WindowGroup { Home().preferredColorScheme(.dark).tint(emerald) } }
+}
+
+struct Home:View {
+    @Environment(\.scenePhase) var phase
+    @AppStorage("pins") var stored = Data()
+    @State var scanning = false
+    @State var offer:Offer?
+    @State var prompt:Prompt?
+    @State var remove:Pin?
+    @State var name = ""
+    @State var secret = ""
+    @State var status = ""
+    @State var waiting = ""
+    @State var busy = false
+    @State var now = clockMS
+    @State var pollTime:Int64 = 0
+    var pins:[Pin] { (try? JSONDecoder().decode([Pin].self,from:stored)) ?? [] }
+
+    var body:some View {
+        ZStack {
+            canvasColor.ignoresSafeArea()
+            if phase != .background {
+                ScrollView {
+                    VStack(alignment:.leading,spacing:20) {
+                        HStack {
+                            Image("jadaptive-logo").resizable().scaledToFit().frame(width:120)
+                            Spacer()
+                            Image(systemName:"shield.lefthalf.filled").foregroundStyle(emerald).font(.title2)
+                        }
+                        Text("Secure Relay").font(.largeTitle.bold())
+                        if !status.isEmpty { Text(status).foregroundStyle(.secondary) }
+                        if busy { ProgressView().tint(emerald) }
+                        if let o = offer { pairing(o) }
+                        else if let p = prompt { response(p) }
+                        else { overview }
+                    }.padding(22).frame(maxWidth:640)
+                }
+            }
+            if phase != .active {
+                canvasColor.ignoresSafeArea()
+                Image(systemName:"lock.shield").font(.largeTitle).foregroundStyle(emerald)
+            }
+        }
+        .onChange(of:phase) { _,value in
+            if value == .background { secret=""; prompt=nil }
+            if value == .active { pollTime=0 }
+        }
+        .task {
+            while !Task.isCancelled {
+                now=clockMS
+                if let p=prompt,p.exp<=now {prompt=nil; secret=""; status="Request expired."}
+                if phase == .active && prompt==nil && offer==nil && !busy && !scanning && now>=pollTime {
+                    pollTime=now+Int64(max(5,pins.count*3))*1000
+                    Task { await poll() }
+                }
+                try? await Task.sleep(for:.seconds(1))
+            }
+        }
+        .sheet(isPresented:$scanning) {
+            Scanner { raw in
+                scanning=false
+                guard let raw else { return }
+                do { offer=try Offer(raw); name=""; status="" }
+                catch { status="Invalid or expired Secure Relay code." }
+            }.ignoresSafeArea()
+        }
+        .confirmationDialog("Remove this application?",isPresented:Binding(get:{remove != nil},set:{if !$0 {remove=nil}}),
+                            titleVisibility:.visible,presenting:remove) { p in
+            Button("Remove \(p.name)",role:.destructive) { Task { await forget(p) } }
+        } message: { p in Text(p.origin+"\nThis device will need to pair again.") }
+    }
+    @ViewBuilder var overview:some View {
+        card {
+            Image(systemName:pins.isEmpty ? "qrcode.viewfinder":"checkmark.shield").font(.system(size:42)).foregroundStyle(emerald)
+            Text(pins.isEmpty ? "Pair your first application":"No pending requests").font(.title2.bold())
+            Text(pins.isEmpty ? "Scan the QR code shown by an application you trust." :
+                "Checking paired applications while Secure Relay is open.").foregroundStyle(.secondary)
+            primary("Scan pairing code","qrcode.viewfinder") {
+                Task {
+                    if await AVCaptureDevice.requestAccess(for:.video) {scanning=true}
+                    else {status="Allow camera access in Settings to scan a pairing code."}
+                }
+            }
+        }
+        if !pins.isEmpty { label("Paired applications") }
+        ForEach(pins) { p in
+            card {
+                Text(p.name).font(.headline)
+                Text(p.origin).foregroundStyle(.secondary)
+                Text("Access · "+p.grant)
+                Button("Remove",role:.destructive){ remove=p }.disabled(busy)
+            }
+        }
+    }
+    func pairing(_ o:Offer) -> some View {
+        card {
+            label("New connection")
+            Text(o.pin.origin).font(.headline)
+            Text("Requested access · "+o.pin.grant)
+            if waiting.isEmpty {
+                Text("Source signing key").foregroundStyle(.secondary)
+                Text(o.pin.sign).font(.system(.caption,design:.monospaced))
+                TextField("Local name",text:$name).textFieldStyle(.roundedBorder)
+                primary("Allow and pair","link") { Task { await pair(o) } }
+                    .disabled(now>=o.exp || name.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty)
+            } else {
+                Text("Compare this device key on the source and confirm there.")
+                Text(waiting).font(.system(.caption,design:.monospaced))
+            }
+            Button("Dismiss"){ offer=nil }.disabled(busy)
+        }
+    }
+    func response(_ p:Prompt) -> some View {
+        card {
+            label(p.kind=="input" ? "Confidential input":"Approval")
+            Text(p.pin.name).font(.title2.bold())
+            Text(p.pin.origin).foregroundStyle(.secondary)
+            Text(verbatim:p.text)
+            Text("Expires in \(max(0,(p.exp-now)/1000))s").foregroundStyle(.secondary)
+            if p.kind=="input" { SecureField("Private response",text:$secret).textFieldStyle(.roundedBorder) }
+            primary(p.kind=="input" ? "Send securely":"Approve","lock.fill") { Task { await answer(p,positive:true) } }
+                .disabled(p.kind=="input" && (secret.isEmpty || secret.count>512))
+            Button(p.kind=="input" ? "Cancel input":"Deny",role:.destructive) {
+                Task { await answer(p,positive:false) }
+            }.disabled(busy)
+        }
+    }
+    func card<Content:View>(@ViewBuilder content:()->Content) -> some View {
+        VStack(alignment:.leading,spacing:15,content:content)
+            .padding(20).frame(maxWidth:.infinity,alignment:.leading).background(panel,in:RoundedRectangle(cornerRadius:20))
+    }
+    func label(_ text:String)->some View {
+        Text(text.uppercased()).font(.caption.bold()).tracking(1.5).foregroundStyle(emerald)
+    }
+    func primary(_ title:String,_ icon:String,_ action:@escaping ()->Void)->some View {
+        Button(action:action){Label(title,systemImage:icon).font(.headline).frame(maxWidth:.infinity).padding(.vertical,6)}
+            .buttonStyle(.borderedProminent).foregroundStyle(canvasColor).disabled(busy)
+    }
+    func pair(_ o:Offer) async {
+        guard !busy else{return}
+        busy=true; status=""
+        defer {busy=false; waiting=""}
+        var p=o.pin
+        p.name=String(name.prefix(40))
+        guard !pins.contains(where:{$0.id==p.id}) else {status="Already paired.";return}
+        var created=false
+        do {
+            let c=try Vault.create(p)
+            created=true
+            waiting=c.sign
+            let claim=try c.claim(o)
+            _=try await Transport.post(p,claim)
+            while clockMS<o.exp {
+                try await Task.sleep(for:.seconds(3))
+                do {
+                    if let packet=try await Transport.post(p,c.packet("accepted")) {
+                        try c.confirm(packet,claim:claim,exp:o.exp)
+                        stored=try JSONEncoder().encode(pins+[p])
+                        offer=nil; status="Paired with "+p.name
+                        return
+                    }
+                } catch RelayError.denied {continue}
+            }
+            throw RelayError.invalid
+        } catch {
+            if created {Vault.remove(p)}
+            status="Pairing failed. Request a fresh code."
+        }
+    }
+    func poll() async {
+        for p in pins {
+            guard phase == .active && !scanning && !busy && offer==nil && prompt==nil else{return}
+            do {
+                let c=try Vault.load(p)
+                if let packet=try await Transport.post(p,c.packet("poll")) {
+                    let t=try c.open(packet)
+                    guard pins.contains(p),phase == .active,!scanning,!busy,offer==nil,prompt==nil,Vault.consume(t) else {continue}
+                    status=""; prompt=t
+                }
+            } catch { status="Cannot reach or verify "+p.name+". If keys were lost, remove and pair again." }
+        }
+    }
+    func answer(_ p:Prompt,positive:Bool) async {
+        guard !busy else{return}
+        busy=true;status=""
+        defer { busy=false; secret="" }
+        if positive {
+            let ok=try? await LAContext().evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics,
+                localizedReason:"Confirm your response to "+p.pin.name)
+            guard ok==true else {status="Biometric verification required.";return}
+        }
+        guard prompt?.id==p.id,clockMS<p.exp else{return}
+        prompt=nil
+        do {
+            let c=try Vault.load(p.pin)
+            var value:Any=positive
+            if p.kind=="input" { if positive { value=secret } else {value=NSNull()} }
+            let packet=try c.answer(p,value:value)
+            secret=""
+            _=try await Transport.post(p.pin,packet)
+            status="Response sent."
+        } catch { status="Could not confirm delivery. Request a new interaction." }
+    }
+    func forget(_ p:Pin) async {
+        busy=true; status=""
+        defer {busy=false}
+        do {
+            stored=try JSONEncoder().encode(pins.filter{$0.id != p.id})
+            defer {Vault.remove(p)}
+            _=try await Transport.post(p,Vault.load(p).packet("revoke"))
+        } catch { status="Removed locally. Revoke the channel at the relay too." }
+    }
+}

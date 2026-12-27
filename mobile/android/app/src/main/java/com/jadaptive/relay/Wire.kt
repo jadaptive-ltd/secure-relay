@@ -107,8 +107,8 @@ class Client(val pin:Pin,val signing:KeyPair,val encryption:KeyPair) {
         j.decrypt(ECDHDecrypter(encryption.private,emptySet(),Curve.P_256))
         return Task(pin,p.getString("id"),kind,Json(j.payload.toString()).getString("prompt"),p.getLong("exp"))
     }
-    fun answer(t:Task,value:Any?):String {
-        require(t.pin==pin && t.exp>System.currentTimeMillis() &&
+    fun answer(t:Task,value:Any?,now:Long=System.currentTimeMillis()):String {
+        require(t.pin==pin && t.exp>now &&
             (value==null || if(t.kind=="input") value is String else value is Boolean))
         val j=JWEObject(JWEHeader.Builder(JWEAlgorithm.ECDH_ES,EncryptionMethod.A256GCM).build(),
             Payload(Json().put("value",value?:Json.NULL).toString()))
