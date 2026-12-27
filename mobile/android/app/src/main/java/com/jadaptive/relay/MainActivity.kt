@@ -1,0 +1,246 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package com.jadaptive.relay
+
+import android.os.Bundle
+import android.view.WindowManager
+import androidx.activity.compose.setContent
+import androidx.biometric.BiometricPrompt
+import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG
+import androidx.fragment.app.FragmentActivity
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.*
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.*
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.*
+import com.journeyapps.barcodescanner.*
+import kotlinx.coroutines.*
+
+private val mint=Color(0xff48deac)
+private val bg=Color(0xff101314)
+private val panel=Color(0xff1c2223)
+private val muted=Color(0xffa2b1ad)
+private val shape=RoundedCornerShape(20.dp)
+private val colors=darkColorScheme(primary=mint,onPrimary=bg,background=bg,surface=panel)
+
+class MainActivity:FragmentActivity() {
+    private val vault by lazy { Vault(this) }
+    private var active by mutableStateOf(false)
+    private var task by mutableStateOf<Task?>(null)
+    private var offer by mutableStateOf<Offer?>(null)
+    private var message by mutableStateOf("")
+    private var secret by mutableStateOf("")
+    private val scan=registerForActivityResult(ScanContract()) { result ->
+        result.contents?.let {
+            try { offer=Offer(it); message="" } catch (_:Exception) { message="Invalid or expired Secure Relay code." }
+        }
+    }
+    override fun onStop() {
+        active=false
+        secret=""
+        task=null
+        super.onStop()
+    }
+    override fun onStart() { super.onStart(); active=true }
+    override fun onCreate(state:Bundle?) {
+        super.onCreate(state)
+        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        setContent { MaterialTheme(colorScheme=colors) { Screen() } }
+    }
+    private fun authenticate(action:()->Unit) {
+        val auth=BiometricPrompt(this,mainExecutor,object:BiometricPrompt.AuthenticationCallback(){
+            override fun onAuthenticationSucceeded(result:BiometricPrompt.AuthenticationResult) {
+                if(active)action()
+            }
+            override fun onAuthenticationError(code:Int,text:CharSequence) {
+                secret=""
+                message="Verification required. Check biometric enrolment or try again."
+            }
+        })
+        auth.authenticate(BiometricPrompt.PromptInfo.Builder().setTitle("Secure Relay")
+            .setSubtitle("Confirm your response").setAllowedAuthenticators(BIOMETRIC_STRONG)
+            .setNegativeButtonText("Go back").build())
+    }
+
+    @Composable private fun Screen() {
+        val scope=rememberCoroutineScope()
+        var pins by remember { mutableStateOf(vault.pins()) }
+        var busy by remember { mutableStateOf(false) }
+        var name by remember(offer) { mutableStateOf("") }
+        var waiting by remember { mutableStateOf("") }
+        var remove by remember { mutableStateOf<Pin?>(null) }
+        var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+        fun launch(block:suspend ()->Unit) {
+            if(busy)return
+            busy=true
+            message=""
+            scope.launch {
+                try { block() }
+                catch(e:CancellationException){throw e}
+                catch(e:Exception){message="Could not complete the request. Check the relay and try again."}
+                finally {busy=false}
+            }
+        }
+        fun poll() = launch {
+            for(p in pins) {
+                if(task!=null || !active || offer!=null) break
+                try {
+                    val t=withContext(Dispatchers.IO) {
+                        val client=vault.client(p)
+                        post(p,client.packet("poll"))?.let{client.open(it)}
+                    }
+                    if(t!=null && active && offer==null && t.exp>System.currentTimeMillis() && vault.consume(t))task=t
+                } catch(e:CancellationException){throw e}
+                catch(_:Exception) {message="Cannot reach or verify "+p.name+". If keys were lost, remove and pair again."}
+            }
+        }
+        LaunchedEffect(active,pins) {
+            if(!active)return@LaunchedEffect
+            var next=0L
+            while(isActive) {
+                now=System.currentTimeMillis()
+                if((task?.exp?:Long.MAX_VALUE)<=now) { task=null;secret="";message="Request expired." }
+                if(!busy && now>=next && task==null && offer==null && pins.isNotEmpty()) {
+                    poll()
+                    next=now+maxOf(5000L,pins.size*3000L)
+                }
+                delay(1000)
+            }
+        }
+        val o=offer
+        val t=task
+        Surface(Modifier.fillMaxSize(),color=bg) {
+          Column(Modifier.safeDrawingPadding().imePadding().verticalScroll(rememberScrollState()).padding(22.dp),
+              verticalArrangement=Arrangement.spacedBy(16.dp)) {
+            Row(verticalAlignment=Alignment.CenterVertically) {
+                Image(painterResource(R.drawable.jadaptive_logo),"Jadaptive",Modifier.width(116.dp).height(29.dp))
+                Spacer(Modifier.weight(1f))
+                Icon(Icons.Outlined.Shield,null,tint=mint)
+            }
+            Text("Secure Relay",fontSize=32.sp,fontWeight=FontWeight.Bold)
+            if(message.isNotBlank())Text(message,color=Color(0xffffc89e))
+            if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
+            if(o!=null) {
+                BoxCard {
+                    Label("NEW CONNECTION")
+                    Text(o.pin.origin,fontWeight=FontWeight.Bold)
+                    Text("Requested access · "+o.pin.grant)
+                    Text("Source signing key",color=muted)
+                    KeyText(o.pin.sign)
+                    if(waiting.isEmpty()) {
+                        OutlinedTextField(name,{name=it.take(40)},label={Text("Local name")},singleLine=true)
+                        Button(enabled=!busy && name.isNotBlank() && now<o.exp,onClick={
+                            val p=o.pin.copy(name=name.trim())
+                            launch {
+                                require(pins.none{it.origin==p.origin && it.channel==p.channel})
+                                try {
+                                    val client=withContext(Dispatchers.IO){vault.client(p,true)}
+                                    waiting=client.sign
+                                    val claim=withContext(Dispatchers.IO){client.claim(o).also{post(p,it)}}
+                                    var accepted=false
+                                    while(System.currentTimeMillis()<o.exp && !accepted) {
+                                        delay(3000)
+                                        val ack=withContext(Dispatchers.IO) {
+                                            runCatching{post(p,client.packet("accepted"))}.getOrNull()
+                                        }
+                                        if(ack!=null) {client.confirm(ack,claim,o.exp);accepted=true}
+                                    }
+                                    check(accepted)
+                                    vault.save(pins+p)
+                                    pins=pins+p
+                                    offer=null
+                                    message="Paired with "+p.name
+                                } catch(e:Exception) {vault.forget(p);throw e}
+                                finally {waiting=""}
+                            }
+                        }) {Text("Allow and pair")}
+                    } else {
+                        Text("Compare this device key on the source and confirm there.")
+                        KeyText(waiting)
+                    }
+                    TextButton(enabled=!busy,onClick={offer=null}) {Text("Dismiss")}
+                }
+            } else if(t!=null) {
+                fun reply(value:Any?) {
+                    if(task!==t || !active || System.currentTimeMillis()>=t.exp)return
+                    launch {
+                        secret=""
+                        task=null
+                        withContext(Dispatchers.IO){post(t.pin,vault.client(t.pin).answer(t,value))}
+                        message="Response sent."
+                    }
+                }
+                BoxCard {
+                    Label(if(t.kind=="input") "CONFIDENTIAL INPUT" else "APPROVAL")
+                    Text(t.pin.name,fontSize=22.sp,fontWeight=FontWeight.Bold)
+                    Text(t.pin.origin,color=muted)
+                    Text(t.prompt)
+                    Text("Expires in "+maxOf(0,(t.exp-now)/1000)+"s",color=muted)
+                    if(t.kind=="input")OutlinedTextField(secret,{secret=it.take(512)},singleLine=true,
+                        label={Text("Private response")},visualTransformation=PasswordVisualTransformation())
+                    Button(enabled=!busy && (t.kind=="approval" || secret.isNotEmpty()),onClick={
+                        authenticate { reply(if(t.kind=="input")secret else true) }
+                    },modifier=Modifier.fillMaxWidth()) {
+                        Icon(Icons.Outlined.Fingerprint,null)
+                        Text(if(t.kind=="approval") "  Approve" else "  Send securely")
+                    }
+                    TextButton(onClick={reply(if(t.kind=="approval")false else null)}) {
+                        Text(if(t.kind=="approval") "Deny" else "Cancel input")
+                    }
+                }
+            } else {
+                BoxCard {
+                    Icon(if(pins.isEmpty())Icons.Outlined.QrCodeScanner else Icons.Outlined.VerifiedUser,null,
+                        Modifier.size(44.dp),tint=mint)
+                    Text(if(pins.isEmpty())"Pair your first application" else "No pending requests",
+                        fontSize=21.sp,fontWeight=FontWeight.SemiBold)
+                    Text(if(pins.isEmpty())"Scan the QR code shown by an application you trust." else
+                        "Checking paired applications while Secure Relay is open.",color=muted)
+                    Button(modifier=Modifier.fillMaxWidth(),enabled=!busy,onClick={
+                        scan.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE)
+                            .setPrompt("Scan a Secure Relay code").setBeepEnabled(false).setOrientationLocked(false))
+                    }) {Text("Scan pairing code")}
+                }
+                if(pins.isNotEmpty())Label("PAIRED APPLICATIONS")
+                pins.forEach { p->
+                    BoxCard {
+                        Text(p.name,fontSize=19.sp,fontWeight=FontWeight.SemiBold)
+                        Text(p.origin,color=muted)
+                        Text("Access · "+p.grant)
+                        TextButton(enabled=!busy,onClick={remove=p}){Text("Remove",color=Color(0xffffada6))}
+                    }
+                }
+            }
+          }
+        }
+        remove?.let{p->
+            AlertDialog(onDismissRequest={remove=null},title={Text("Remove "+p.name+"?")},
+                text={Text(p.origin+"\nThis device will need to pair again.")},
+                dismissButton={TextButton(onClick={remove=null}){Text("Keep")}},
+                confirmButton={TextButton(onClick={
+                    remove=null
+                    launch {
+                        vault.save(pins-p)
+                        pins=pins-p
+                        try {withContext(Dispatchers.IO){post(p,vault.client(p).packet("revoke"))}}
+                        catch(_:Exception){message="Removed locally. Revoke the channel at the relay too."}
+                        finally {vault.forget(p)}
+                    }
+                }){Text("Remove")}})
+        }
+    }
+}
+
+@Composable private fun BoxCard(content:@Composable ColumnScope.()->Unit) {
+    Column(Modifier.fillMaxWidth().background(panel,shape).padding(20.dp),
+        verticalArrangement=Arrangement.spacedBy(12.dp),content=content)
+}
+@Composable private fun Label(s:String) = Text(s,color=mint,fontSize=12.sp,letterSpacing=1.5.sp)
+@Composable private fun KeyText(s:String) = Text(s,fontFamily=FontFamily.Monospace,fontSize=12.sp)

@@ -9,3 +9,10 @@ dist/
 
 *.jwk
 pair.png
+
+.gradle/
+build/
+local.properties
+*.xcuserstate
+xcuserdata/
+DerivedData/
