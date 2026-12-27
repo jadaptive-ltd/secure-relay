@@ -78,6 +78,22 @@ for (const pollOnly of [false,true]) test("Mongo browser relay splits proof, WSS
   client.close();
   await wait(disconnected,"unavailable");
   assert.equal(count,2);
+  await client.connect(m=>bus.emit(m.type,m));
+  const replaced = await share("replaced");
+  const before = await view(replaced);
+  assert.equal(before.status,"open");
+  // Another instance takes ownership of this source. Closing the old socket
+  // must leave the new connection intact and refuse any old browser reply.
+  const replacement = randomBytes(32).toString("hex");
+  await b.provider.broker.attach(id,replacement);
+  await wait(replaced,"unavailable");
+  const stale = await encrypt(before.id,before.form,{input:"late"});
+  assert.equal((await fetch(replaced+"/response",{method:"POST",headers,
+    body:JSON.stringify(stale)})).status,409);
+  const closed = once(client.socket,"close");
+  client.send({type:"withdraw",id:"replaced"});
+  await closed;
+  assert(await b.provider.broker.connected(id,replacement));
   await b.provider.remove("alice");
   assert.equal((await fetch(url,{headers})).status,401);
 });

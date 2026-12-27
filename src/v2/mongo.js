@@ -103,6 +103,13 @@ async function mongo(db,origin,clock=Date.now) {
         }
         await channels.insertOne({_id,issuer:offer.sign,guest:claim.sign,grantName:offer.grant,revoked:0},opts);
       },
+      async bind(_id,issuer,guest) {
+        check(await peers.findOne({_id:issuer,role:"source",revoked:0},opts));
+        check(await peers.findOne({_id:guest,role:"recipient",revoked:0},opts));
+        const binding = {_id,issuer,guest,managed:true,grantName:"both",revoked:0};
+        // A different or revoked binding collides on _id and cannot be revived.
+        await channels.updateOne(binding,{$setOnInsert:binding},{...opts,upsert:true});
+      },
       async channel(p) {
         check(validId(p.channel));
         const row = await channels.findOne({_id:p.channel,revoked:0},opts);

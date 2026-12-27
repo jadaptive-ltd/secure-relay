@@ -23,6 +23,7 @@ function install(app,origin,storage,identity,sharedHost=false) {
     let epoch;
     if (p.op==="register") {
       const policy = await storage.policy(p.role);
+      if (identity.workspace) check(policy.mode==="external");
       if (policy.mode==="external") {
         check(await identity.register(p)===true);
         epoch = policy.epoch;
@@ -38,6 +39,9 @@ function install(app,origin,storage,identity,sharedHost=false) {
       await registry.enrol(p,epoch);
       return {};
     }
+    // Managed channels are authorised by an independent directory. Never
+    // let a normal invitation or QR offer bypass its workspace checks.
+    if (identity.workspace) check(["bind","request","respond","poll","result","cancel","revoke"].includes(op));
     if (op!=="offer") check(validId(p.channel));
     if (op === "claim") {
       const pair = await registry.pair(p.channel);
@@ -51,6 +55,14 @@ function install(app,origin,storage,identity,sharedHost=false) {
     }
     check(await registry.active(p));
     await registry.consume(p);
+    if (op==="bind") {
+      check(identity.workspace && typeof p.peer==="string" && p.peer.length===122);
+      const source = p.role==="source" ? p.sign : p.peer;
+      const recipient = p.role==="recipient" ? p.sign : p.peer;
+      check(await identity.workspace(source,recipient,p.channel)===true);
+      await registry.bind(p.channel,source,recipient);
+      return {};
+    }
     if (op === "offer") {
       if (p.browser!==undefined) check(sharedHost && p.browser===true && p.role==="source" && exp<=now+120000);
       check(grants.includes(p.grant) && validId(p.commit));
@@ -73,6 +85,8 @@ function install(app,origin,storage,identity,sharedHost=false) {
     }
 
     const channel = await registry.channel(p);
+    if (identity.workspace) check(await identity.workspace(channel.issuer,channel.guest,p.channel)===true);
+    else check(!channel.managed);
     if (op === "revoke") {
       await registry.disconnect(p.channel);
       return {};

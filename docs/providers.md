@@ -4,7 +4,7 @@ The default single-user relay uses SQLite for registration, replay and channel r
 
 ## Shared storage preview
 
-MongoDB supports v1 browser approvals and v2 paired clients. Browser links work on any replica. A change stream wakes the WebSocket owner and a 1.5 second reconciliation loop handles missed events. A disconnect invalidates outstanding links. After abrupt failure, a 45 second lease bounds detection. Reconnect and issue a fresh request if delivery is uncertain. Forms and links can contain sensitive display data. Exclude transient collections from backups. Existing v2 clients still pin peers per channel. Workspace device discovery and hosted identity are separate work.
+MongoDB supports v1 browser approvals and v2 paired clients. Browser links work on any replica. A change stream wakes the WebSocket owner and a 1.5 second reconciliation loop handles missed events. A disconnect invalidates outstanding links. After abrupt failure, a 45 second lease bounds detection. Reconnect and issue a fresh request if delivery is uncertain. Forms and links can contain sensitive display data. Exclude transient collections from backups. Existing v2 clients still pin peers per channel. A managed authority can supply authenticated channel bindings as described below.
 
 Use a transaction-capable replica set or sharded deployment with unsharded relay collections. A standalone mongod is unsupported. Use one dedicated database per relay origin, with a database-scoped readWrite account that can initialise collections and indexes. Give every replica and the admin CLI the same settings.
 
@@ -45,3 +45,11 @@ Use the same identity rules on every replica. The hosted Activation adapter is t
 ## Regression test
 
 Set RELAY_TEST_MONGO to a disposable replica set URI and run npm test. The test creates and drops a randomly named database, so use an isolated test deployment. See [the CI workflow](../.github/workflows/shared.yml) for setup. Two independent listeners use separate client pools behind a simulated HTTPS gateway. The test closes and recreates a listener during an interaction. It does not simulate a database election.
+
+## Optional workspace identity
+
+An injected identity may expose an asynchronous workspace(sourceSigningKey, recipientSigningKey, channelId) method. This mode requires MongoDB and external registration for both roles. Use a separate database for each authority and origin. Never mix local and hosted listeners on one registry. Hosted processes expose only v2. The standalone MongoDB server supports both protocols.
+
+The authority approves both public keys per endpoint before signed registration. The authority must resolve live membership and authorised node allocation on every binding and channel operation. It must reject mismatches and expired grants. Ordinary offers and claims are disabled in workspace mode.
+
+Clients fetch channel entries directly over authenticated HTTPS from their trusted authority. An entry contains origin, channel and peer (role, sign, box). The Node reference Endpoint.bind(entry) checks the origin and previous pin, sends a signed bind operation with channel and peer signing key, then pins both keys locally. Both endpoints must be registered. Revoked channels cannot be restored by binding them again. Never import entries from relay packets or untrusted links.

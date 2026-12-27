@@ -53,6 +53,11 @@ function server({control, browser, provider, https, identity, external, sharedHo
   }
   require("./v2/server").install(app,control,provider.v2,identity ?? require("./identity").singleUser(external),sharedHost);
   app.addHook("preClose", async () => relay.close());
+  if (identity?.workspace) {
+    // Hosted v1 stays on Activation until its browser login is migrated.
+    app.server.on("upgrade",(_,socket)=>socket.destroy());
+    return app;
+  }
   app.post(prefix+"enrol", {bodyLimit:2048}, async (req, reply) => {
     const {instanceId,publicKey,proof} = req.body || {};
     const bearer = /^Bearer ([A-Za-z0-9_-]{20,512})$/.exec(req.headers.authorization || "");

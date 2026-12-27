@@ -74,6 +74,19 @@ class Endpoint {
     this.pending.set(channel,{claimHash:hash(signed),peer:pin(offer),grant:offer.grant,exp:offer.exp});
     return channel;
   }
+  // Entries must come directly from the authenticated identity authority.
+  // Never import a directory entry received from the relay or a QR link.
+  async bind({origin,channel,peer}) {
+    check(origin===this.origin && validId(channel) && roles.includes(peer.role) &&
+      peer.role!==this.me.role && peer.sign!==this.me.sign && peer.sign!==peer.box);
+    key(peer.sign);
+    key(peer.box);
+    const row = this.db.prepare("SELECT * FROM pins WHERE id=?").get(channel);
+    if (row) check(!row.revoked && row.grantName==="both" && same(JSON.parse(row.peer),peer));
+    await this.call("bind",{channel,peer:peer.sign});
+    if (!row) this.save(channel,pin(peer),"both");
+    return channel;
+  }
   save(channel,peer,grant) {
     this.db.prepare("INSERT INTO pins(id,peer,grantName) VALUES(?,?,?)").run(channel,JSON.stringify(peer),grant);
     this.pending.delete(channel);
