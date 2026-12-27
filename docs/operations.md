@@ -4,6 +4,8 @@ Start with the [Docker setup and registration commands](../README.md). This vers
 
 ## TLS and proxies
 
+For a shared origin or private gateway listener see [the gateway deployment](../deploy/README.md). The following instructions describe default TLS passthrough.
+
 Point the control and browser names at the relay. Give the process a private key and certificate chain valid for both hostnames, readable by the container's UID 1000. Mount these read-only. Use a dedicated browser origin and keep other applications off both hosts.
 
 For a proxy on the same machine as the loopback-bound Docker example, this NGINX stream configuration passes encrypted TCP through to the relay. It requires the stream module, an unused listener and DNS for both names. Put this at the top level of the NGINX configuration.

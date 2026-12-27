@@ -1,0 +1,37 @@
+services:
+  relay:
+    image: secure-relay:gateway-preview
+    restart: unless-stopped
+    environment:
+      CONTROL_ORIGIN: https://relay.jadaptive.io
+      RELAY_SHARED_HOST: "true"
+      RELAY_GATEWAY_HTTP: "true"
+    volumes:
+      - relay-data:/data
+    networks:
+      gateway:
+        aliases: [jadaptive-secure-relay]
+    read_only: true
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+
+  maverick:
+    image: maverick-ssh-mcp:relay-preview
+    restart: unless-stopped
+    environment:
+      MAVERICK_SECURE_RELAY_URL: https://relay.jadaptive.io
+      MCP_TOKEN: ${MCP_TOKEN:?Set a long random MCP token in Portainer}
+    volumes:
+      - maverick-data:/data
+    ports:
+      - "127.0.0.1:7693:7693"
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+
+networks:
+  gateway:
+    external: true
+    name: ${AEGIS_NETWORK:?Set the existing Aegis network name}
+volumes:
+  relay-data:
+  maverick-data:

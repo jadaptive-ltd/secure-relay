@@ -10,10 +10,13 @@ function origin(value) {
   return url;
 }
 
-function server({control, browser, provider, https, external}) {
+function server({control, browser, provider, https, external, sharedHost=false, gateway=false}) {
   const api = origin(control), ui = origin(browser);
-  if (api.hostname === ui.hostname || !https?.key || !https.cert) throw Error("Separate HTTPS hosts required");
-  const app = fastify({ https, bodyLimit: maxBody });
+  if (sharedHost ? api.origin !== ui.origin : api.hostname === ui.hostname)
+    throw Error("Use separate HTTPS hosts or explicitly select a shared HTTPS origin");
+  if (gateway ? https != null : !https?.key || !https.cert)
+    throw Error("Configure TLS or a private HTTP listener behind a TLS gateway");
+  const app = fastify({ ...(gateway ? {} : {https}), bodyLimit: maxBody });
   const relay = createRelay({
     origin: browser,
     authenticate: id => provider.authenticate(id),
@@ -31,6 +34,8 @@ function server({control, browser, provider, https, external}) {
       .header("Content-Security-Policy","default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'");
     const isApi = req.routeOptions.url?.startsWith(prefix) || req.routeOptions.url === "/api/v2/secure-relay";
     if (req.headers.host !== (isApi ? api.host : ui.host)) return reply.code(404).send();
+    if (isApi && sharedHost && ("origin" in req.headers || "sec-fetch-site" in req.headers))
+      return reply.code(403).send();
     if (!relay.limit((isApi ? "api:" : "ui:")+req.ip, isApi ? 60 : 180))
       return reply.code(429).send();
   });
@@ -60,7 +65,7 @@ function server({control, browser, provider, https, external}) {
     return ticket ? {ticket} : reply.code(403).send();
   });
   app.server.on("upgrade",(req,socket,head) => {
-    if (req.headers.host !== api.host || req.url !== socketPath || req.headers.origin ||
+    if (req.headers.host !== api.host || req.url !== socketPath || "origin" in req.headers || "sec-fetch-site" in req.headers ||
         !relay.limit("upgrade:"+socket.remoteAddress,60)) return socket.destroy();
     relay.upgrade(req,socket,head).catch(() => socket.destroy());
   });
@@ -90,8 +95,12 @@ if (require.main === module) {
   process.umask(0o077);
   const env = process.env;
   const provider = require("./local").local(env.RELAY_DB || "/data/relay.db");
-  const app = server({provider,control:env.CONTROL_ORIGIN,browser:env.BROWSER_ORIGIN,
-    https:{key:readFileSync(env.TLS_KEY),cert:readFileSync(env.TLS_CERT)}});
+  const sharedHost = env.RELAY_SHARED_HOST === "true";
+  const gateway = env.RELAY_GATEWAY_HTTP === "true";
+  if (gateway && (env.TLS_KEY || env.TLS_CERT)) throw Error("Conflicting TLS configuration");
+  const app = server({provider,control:env.CONTROL_ORIGIN,sharedHost,gateway,
+    browser:env.BROWSER_ORIGIN || (sharedHost ? env.CONTROL_ORIGIN : undefined),
+    https:gateway ? undefined : {key:readFileSync(env.TLS_KEY),cert:readFileSync(env.TLS_CERT)}});
   app.listen({host:env.RELAY_HOST || "127.0.0.1",port:8443}).then(() => console.log("Relay listening on 8443"));
   process.once("SIGTERM",async () => { await app.close(); provider.close(); });
 }

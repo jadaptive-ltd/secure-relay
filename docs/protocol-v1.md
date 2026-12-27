@@ -1,6 +1,6 @@
 # Secure Relay v1
 
-This describes the standalone browser flow. [RelayClient](../src/secureRelay/client.mjs) and the [JDK 25 test client](../integration/RelayInterop.java) exercise the wire format. Use TLS and separate control and browser hostnames. Binary values use unpadded base64url. Times on the wire are Unix milliseconds except for TTL in seconds.
+This describes the standalone browser flow. [RelayClient](../src/secureRelay/client.mjs) and the [JDK 25 test client](../integration/RelayInterop.java) exercise the wire format. Use HTTPS. Separate hosts are the default. An explicit shared-host deployment routes by path and rejects browser-originated control requests. Binary values use unpadded base64url. Times on the wire are Unix milliseconds except for TTL in seconds.
 
 ## Register and connect
 

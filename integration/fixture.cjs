@@ -6,7 +6,7 @@ const {once} = require("node:events");
 const {local} = require("../src/local");
 const {server} = require("../src/server");
 
-module.exports = async function fixture(t,external) {
+module.exports = async function fixture(t,external,sharedHost=false) {
   const dir = mkdtempSync(tmpdir()+"/relay-");
   t.after(()=>rmSync(dir,{recursive:true,force:true}));
   execFileSync("openssl",["req","-x509","-newkey","rsa:2048","-nodes","-days","1",
@@ -19,9 +19,9 @@ module.exports = async function fixture(t,external) {
   const port = probe.address().port;
   probe.close();
   await once(probe,"close");
-  const control = "https://127.0.0.1:"+port, browser = "https://localhost:"+port;
+  const control = "https://127.0.0.1:"+port, browser = sharedHost ? control : "https://localhost:"+port;
   const provider = local(":memory:");
-  const app = server({control,browser,provider,https,external});
+  const app = server({control,browser,provider,https,external,sharedHost});
   await app.listen({host:"127.0.0.1",port});
   t.after(async () => { await app.close(); provider.close(); });
   provider.registration(true);

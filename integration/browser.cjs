@@ -42,8 +42,8 @@ test("JDK 25 enrolment, WSS, Chromium response and Java decryption", {timeout:60
 });
 
 for (const engine of ["chromium","firefox","webkit"]) {
-  test(engine+" structured input, links, retry, actions, cancellation and expiry",{timeout:60000},async t=>{
-    const {control,provider} = await fixture(t);
+  for (const sharedHost of [false,true]) test(engine+" structured input, links, retry, actions, cancellation and expiry, shared host="+sharedHost,{timeout:60000},async t=>{
+    const {control,provider} = await fixture(t,undefined,sharedHost);
     const {RelayClient} = await import("../src/secureRelay/client.mjs");
     const {generate,encode,decrypt} = await import("../src/secureRelay/crypto.mjs");
     const id = randomUUID();

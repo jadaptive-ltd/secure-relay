@@ -33,10 +33,10 @@ test("local registration is closed by default and invitations cannot survive loc
   db.close();
 });
 
-test("HTTPS enrolment, WSS and a registered browser exchange an encrypted response", {timeout:15000}, async t => {
+for (const shared of [false,true]) test("HTTPS enrolment, WSS and a registered browser, shared host="+shared, {timeout:15000}, async t => {
   const { RelayClient } = await import("../src/secureRelay/client.mjs");
   const { generate,encrypt,decrypt,encode,suite } = await import("../src/secureRelay/crypto.mjs");
-  const {control,browser,provider} = await require("../integration/fixture.cjs")(t);
+  const {control,browser,provider} = await require("../integration/fixture.cjs")(t,undefined,shared);
   const id = randomUUID();
   const client = new RelayClient(control,id,generateKeyPairSync("ed25519"));
   t.after(()=>client.close());
@@ -64,11 +64,11 @@ test("HTTPS enrolment, WSS and a registered browser exchange an encrypted respon
   const rejected = next("rejected");
   client.send({...request,profile:"private"});
   assert.equal((await rejected).reason,"routing_unavailable");
-  const shared = next("shared");
+  const sharedEvent = next("shared");
   client.send(request);
-  const {url} = await shared;
+  const {url} = await sharedEvent;
   assert.equal((await fetch(url)).status,401);
-  assert.equal((await fetch(url.replace(browser,control),{headers:{authorization}})).status,404);
+  if (!shared) assert.equal((await fetch(url.replace(browser,control),{headers:{authorization}})).status,404);
   assert.equal((await fetch(url,{headers:{authorization}})).status,200);
   const view = await (await fetch(url+"/form",{headers:{authorization}})).json();
   const body = JSON.stringify(await encrypt(view.id,view.form,{value:"example"}));
@@ -79,7 +79,7 @@ test("HTTPS enrolment, WSS and a registered browser exchange an encrypted respon
     assert.equal(result.status,401);
   }
   const post = origin => fetch(url+"/response",{method:"POST",headers:{authorization,origin,"content-type":"application/json"},body});
-  assert.equal((await post(control)).status,403);
+  assert.equal((await post(shared ? "https://unrelated.example" : control)).status,403);
   const received = next("submission");
   assert.equal((await post(browser)).status,202);
   assert.deepEqual(await decrypt(view.id,form,await received,pair.secretKey),{value:"example"});
@@ -107,4 +107,19 @@ test("expired invitations cannot enrol and the UUID can be invited again",t=>{
   assert.equal(db.enrol(id,"key",first),false);
   assert.equal(db.enrol(id,"key",next),true);
   assert.throws(()=>db.invite(id));
+});
+
+test("gateway mode requires explicit trust and a matching host",async t=>{
+  const {server}=require("../src/server");
+  const control="https://relay.example", provider=local(":memory:");
+  const base={control,browser:control,provider};
+  assert.throws(()=>server({...base,gateway:true}));
+  assert.throws(()=>server({...base,sharedHost:true}));
+  const app=server({...base,sharedHost:true,gateway:true});
+  t.after(async()=>{await app.close();provider.close()});
+  const call=headers=>app.inject({method:"POST",url:"/api/v1/secure-relay/challenge",
+    headers:{host:"relay.example",...headers},payload:{}});
+  assert.equal((await call({host:"wrong.example","x-forwarded-host":"relay.example"})).statusCode,404);
+  assert.equal((await call({origin:control})).statusCode,403);
+  assert.equal((await call({"sec-fetch-site":"same-origin"})).statusCode,403);
 });

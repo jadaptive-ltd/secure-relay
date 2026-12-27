@@ -28,6 +28,8 @@ Use Node.js 24 with npm and OpenSSL 3 or later on PATH. The full integration sui
 
 ## Docker
 
+For a single public hostname and TLS termination at a private gateway, see [Portainer with Aegis](deploy/README.md). The default deployment below uses separate origins.
+
 Build from this checkout. Configure two distinct hostnames pointing to the same service, with a trusted certificate covering both. The example binds to loopback for testing. Adjust DNS, firewall and TLS passthrough for a remote deployment. Preserve Host and WebSocket upgrade headers. Keep URL paths, headers, bodies and CLI secrets out of logs.
 
 ```sh
