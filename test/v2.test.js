@@ -46,6 +46,13 @@ test("source lockdown, consent, single winner, independent pins and revocation",
   await peer.respond(channel,id,"fixture");
   assert.deepEqual(await a.result(channel,id),{value:"fixture"});
   await assert.rejects(a.result(channel,id));
+  const display=[{type:"warning-alert",text:"Verify destination"},{type:"command",label:"Command",text:"whoami"}];
+  const prompt="Verify destination\nCommand: whoami";
+  await assert.rejects(a.request(channel,"approval","Different",60,display));
+  const next=await a.request(channel,"approval",prompt,60,display);
+  assert.deepEqual(await peer.poll(channel),{id:next,kind:"approval",prompt,display});
+  await peer.respond(channel,next,true);
+  assert.deepEqual(await a.result(channel,next),{value:true});
   const pending = await a.request(channel,"approval","Allow?");
   await peer.revoke(channel);
   await assert.rejects(a.result(channel,pending));

@@ -28,6 +28,8 @@ function safeForm(form) {
   if (!form || !plainText(form.title, 120) || !plainText(form.description, 2048)
       || !encode(form.publicKey, 1216) || typeof form.challenge !== "string" || !capability.test(form.challenge)
       || !Array.isArray(form.fields) || form.fields.length > 8) return null;
+  const display = require("../secureRelay/display.cjs").checkedDisplay(form.display, form.description);
+  if (form.display !== undefined && !display) return null;
   const fields = [];
   const idPattern = /^[a-z][a-z0-9_-]{0,31}$/;
   for (const item of form.fields) {
@@ -62,7 +64,7 @@ function safeForm(form) {
       links.push({ label: link.label, url: url.href });
     }
   }
-  return { ...(links.length ? { links } : {}), title: form.title, description: form.description, publicKey: form.publicKey,
+  return { ...(display ? {display} : {}), ...(links.length ? { links } : {}), title: form.title, description: form.description, publicKey: form.publicKey,
     challenge: form.challenge, fields, actions, suite, version: 1 };
 }
 

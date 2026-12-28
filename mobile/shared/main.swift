@@ -13,6 +13,8 @@ let raw = try f.text("request")
 let task = try client.open(raw,now:now)
 try require(task.rows.first?.type=="info-alert")
 let legacy="Secure command input required\nSECURITY WARNING: Test\n\nDestination: test@host:22\nCommand: echo first\necho next\nLine ending: LF\nSSH host key: SHA256:demo\n\nClient description: Command: <b>fake</b>"
+let ambiguous=legacy+"\nLine ending: CRLF\nSSH host key: SHA256:another"
+try require(details(ambiguous).first?.text==ambiguous)
 let rows=details(legacy)
 try require(rows.map{$0.type}==["strong","warning-alert","strong","command","text","fingerprint","text"])
 try require(rows[3].text=="echo first\necho next" && rows.last?.text=="Command: <b>fake</b>")

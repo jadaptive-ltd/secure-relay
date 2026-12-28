@@ -201,6 +201,7 @@ func details(_ prompt:String, _ body:Object=[:]) -> [Detail] {
         let fallback=rows.map { ($0.label.map { $0+": " } ?? "")+$0.text }.joined(separator:"\n")
         if rows.count==raw.count && fallback.utf8.elementsEqual(prompt.utf8) { return rows }
     }
+    if prompt.components(separatedBy:"\nLine ending: ").count>2 { return [Detail("text",prompt)] }
     func match(_ pattern:String) -> [String]? {
         let text=prompt as NSString
         guard let re=try? NSRegularExpression(pattern:pattern),

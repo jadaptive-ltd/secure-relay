@@ -7,3 +7,28 @@ input,label{display:block;width:100%;margin:.5rem 0 1rem}
 button{background:#75e4d2;color:#102334;cursor:pointer;font-weight:600}
 button[data-type=danger]{background:#ffc4bb}.relay-actions{display:flex;gap:.75rem;flex-wrap:wrap}
 button:disabled{opacity:.6}
+
+/* Secure Relay request details */
+#description.relay-details { display:grid; gap:1rem; margin:1.4rem 0; max-width:680px; white-space:normal; font:inherit; color:inherit; }
+.relay-details .prompt-row { min-width:0; overflow-wrap:anywhere; line-height:1.5; }
+.relay-details .prompt-label { display:block; font-size:.79rem; font-weight:600; color:#abbab9; margin-bottom:.25rem; }
+.relay-details .prompt-value { display:block; white-space:pre-wrap; unicode-bidi:isolate; }
+.relay-details .strong strong { font-size:1.1rem; }
+.relay-details .fingerprint code { font-size:.9rem; color:#bde9db; }
+.relay-details .warning-alert { --tone:#ffcc79; --fill:#282116; }
+.relay-details .info-alert { --tone:#8ad3ff; --fill:#102332; }
+.relay-details .error-alert { --tone:#ff9b99; --fill:#30191c; }
+.relay-details .prompt-row:is(.warning-alert,.info-alert,.error-alert) {
+  border:1px solid color-mix(in srgb,var(--tone) 45%,transparent);
+  background:var(--fill); padding:.95rem 1.1rem; border-radius:12px; color:#f6f5f2; font-size:.94rem;
+}
+.relay-details .prompt-alert-title { display:block; margin-bottom:.25rem; color:var(--tone); }
+.relay-details .prompt-code {
+  background:#090e12; color:#dcf7eb; border:1px solid #344248; border-radius:12px;
+  padding:1rem; margin:.35rem 0 0; font: .89rem/1.6 ui-monospace,Menlo,Consolas,monospace;
+  white-space:pre-wrap; overflow-wrap:anywhere; max-height:12rem; overflow:auto; direction:ltr;
+}
+.relay-details .prompt-code code { font:inherit; white-space:inherit; unicode-bidi:isolate; }
+.relay-details .prompt-code.expanded { max-height:none; }
+.relay-details .prompt-toggle { background:none; border:none; padding:.6rem 0; font:inherit; font-size:.9rem; font-weight:600; color:#73e4bd; cursor:pointer; }
+.relay-details .prompt-toggle[hidden] { display:none; }

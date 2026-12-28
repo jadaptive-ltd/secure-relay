@@ -74,16 +74,37 @@ for (const engine of ["chromium","firefox","webkit"]) {
       assert.deepEqual(await decrypt(msg.id,form,msg,keys.secretKey),expected);
       return {type:"outcome",id:msg.id,challenge:msg.challenge};
     }
+    const command = "printf '<script>literal</script>'\n" + "echo test\n".repeat(20);
+    form.description = "SECURITY WARNING: Check the command.\n\nDestination: demo@host:22\nCommand: " +
+      command + "\nLine ending: LF\nSSH host key: SHA256:example\n\nClient description: <b>Client</b>\nCommand: fake";
+    await page.setViewportSize({width:375,height:760});
     await visit("one");
+    assert.equal(await page.locator("#description .warning-alert strong").textContent(),"Security warning");
+    assert.equal(await page.locator("#description .strong strong").textContent(),"demo@host:22");
+    assert.equal(await page.locator("#description .fingerprint code").textContent(),"SHA256:example");
+    assert.equal(await page.locator("#description pre code").textContent(),command);
+    assert.equal(await page.locator("#description b,#description script").count(),0);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    const pre=page.locator("#description pre");
+    assert(await pre.evaluate(p=>p.scrollHeight>p.clientHeight));
+    await page.getByRole("button",{name:"Show full command"}).click();
+    assert(await pre.evaluate(p=>p.scrollHeight<=p.clientHeight+1));
+    await page.getByRole("button",{name:"Show less"}).click();
+    assert.equal(await page.locator("#description .prompt-toggle").getAttribute("aria-expanded"),"false");
     assert.equal(await page.locator("#title b").count(),0);
     assert.equal(await page.locator("#response a").getAttribute("rel"),"noopener noreferrer");
     assert.equal(await page.getByLabel("Test field").getAttribute("type"),"password");
     await page.getByLabel("Test field").fill("trial");
     const first = await click("Submit",{answer:"trial"});
     keys = generate();
-    form = {...form,title:"Retry",challenge:challenge(),publicKey:encode(keys.publicKey),
+    form = {...form,title:"Retry",description:"Read carefully\nCheck failed\nCommand: true",
+      display:[{type:"info-alert",text:"Read carefully"},{type:"error-alert",text:"Check failed"},
+        {type:"command",label:"Command",text:"true"}],challenge:challenge(),publicKey:encode(keys.publicKey),
       fields:[],actions:[{id:"ok",label:"Approve"}]};
     client.send({...first,outcome:"retry",form});
+    await page.locator("#description .info-alert").waitFor();
+    assert.equal(await page.locator("#description .error-alert .prompt-value").textContent(),"Check failed");
+    assert(await page.locator("#description .prompt-toggle").isHidden());
     const second = await click("Approve",{action:"ok"});
     client.send({...second,outcome:"complete"});
     await page.getByText(/Interaction complete/).waitFor();

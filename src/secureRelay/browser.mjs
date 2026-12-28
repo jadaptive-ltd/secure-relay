@@ -1,4 +1,5 @@
 /*! SPDX-License-Identifier: GPL-3.0-only */
+import { present } from "./present.mjs";
 import { encrypt } from "./crypto.mjs";
 
 const form = document.getElementById("response");
@@ -58,7 +59,7 @@ function update(result) {
   const retry = title.textContent !== "Secure interaction";
   current = result;
   title.textContent = result.form.title;
-  description.textContent = result.form.description;
+  present(description, result.form);
   status.textContent = retry ? "The instance requested another response." : "";
   form.replaceChildren();
   for (const link of result.form.links || []) {

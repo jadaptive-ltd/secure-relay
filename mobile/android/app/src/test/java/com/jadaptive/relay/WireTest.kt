@@ -21,6 +21,8 @@ class WireTest {
         assertEquals("Enter the test code",task.prompt)
         assertEquals("info-alert",task.rows.single().type)
         val legacy="Secure command input required\nSECURITY WARNING: Test\n\nDestination: test@host:22\nCommand: echo first\necho next\nLine ending: LF\nSSH host key: SHA256:demo\n\nClient description: Command: <b>fake</b>"
+        val ambiguous=legacy+"\nLine ending: CRLF\nSSH host key: SHA256:another"
+        assertEquals(ambiguous,details(ambiguous).single().text)
         val rows=details(legacy)
         assertEquals(listOf("strong","warning-alert","strong","command","text","fingerprint","text"),rows.map{it.type})
         assertEquals("echo first\necho next",rows[3].text)

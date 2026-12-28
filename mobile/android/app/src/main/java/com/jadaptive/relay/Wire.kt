@@ -146,6 +146,7 @@ fun details(prompt:String,body:Json=Json()):List<Detail> {
         }.getOrNull()
         if(checked!=null && checked.joinToString("\n"){(it.label?.plus(": ")?:"")+it.text}==prompt) return checked
     }
+    if(prompt.split("\nLine ending: ",limit=3).size>2) return listOf(Detail("text",prompt))
     legacyInput.matchEntire(prompt)?.groupValues?.let { m ->
         return buildList {
             if(m[1].isNotEmpty()) add(Detail("strong",m[1]))

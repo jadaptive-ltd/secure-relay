@@ -147,11 +147,13 @@ class Endpoint {
     this.pendingRequest(channel,id);
     check(this.db.prepare("UPDATE messages SET done=1 WHERE id=? AND done=0").run(id).changes === 1);
   }
-  async request(channel,kind,prompt,ttl=60) {
+  async request(channel,kind,prompt,ttl=60,display) {
     check(this.me.role === "source" && Number.isInteger(ttl) && ttl>=1 && ttl<=300 && typeof prompt === "string");
     const id = nonce(), exp = Date.now()+ttl*1000;
     this.remember(id,channel,exp,kind);
-    const data = await this.seal(channel,{prompt});
+    const rows = require("../secureRelay/display.cjs").checkedDisplay(display,prompt);
+    check(display === undefined || rows);
+    const data = await this.seal(channel,rows ? {prompt,display:rows} : {prompt});
     await this.call("request",{channel,id,kind,exp,data});
     return id;
   }
@@ -163,7 +165,8 @@ class Endpoint {
     const [p,body] = await this.open(packet,"request",channel);
     check(["input","approval"].includes(p.kind) && typeof body.prompt === "string");
     this.remember(p.id,channel,p.exp,p.kind);
-    return {id:p.id,kind:p.kind,prompt:body.prompt};
+    const display = require("../secureRelay/display.cjs").checkedDisplay(body.display,body.prompt);
+    return {id:p.id,kind:p.kind,prompt:body.prompt,...(display ? {display} : {})};
   }
   async respond(channel,request,value) {
     check(this.me.role === "recipient");

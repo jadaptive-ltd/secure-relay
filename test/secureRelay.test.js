@@ -79,8 +79,14 @@ test("relay authenticates the registered instance and routes bounded single-use 
     ...form, fields: [], actions: [{ id: "accept", label: "Accept", type: "primary" }, { id: "reject", label: "Reject", type: "danger" }]
   } };
   buttons.form.links = [{ label: "Sign in", url: "https://accounts.google.com/o/oauth2/auth?state=abc" }];
+  for (const item of [{type:"html",text:"Synthetic fixture"},{type:"strong",text:"Different"}]) {
+    node.send({...buttons,id:"bad-display",form:{...buttons.form,display:[item]}});
+    assert.equal((await node.read()).type,"rejected");
+  }
+  buttons.form.display=[{type:"info-alert",text:"Synthetic fixture"}];
   node.send(buttons);
   const confirmation = (await node.read()).url.split("/").pop();
+  assert.deepEqual((await relay.view(confirmation)).form.display,buttons.form.display);
   assert.deepEqual((await relay.view(confirmation)).form.actions, buttons.form.actions);
   assert.deepEqual((await relay.view(confirmation)).form.links, buttons.form.links);
   for (const url of ["javascript:alert(1)", "https://user@example.org/", "http://example.org/"]) {
@@ -144,4 +150,12 @@ test("relay authenticates the registered instance and routes bounded single-use 
   assert.equal((await relay.view("not-a-share")).status, "invalid");
   recipient.secretKey.fill(0);
   replacement.secretKey.fill(0);
+});
+
+test("ambiguous legacy command boundaries retain the complete description", async () => {
+  const {legacy} = await import("../src/secureRelay/present.mjs");
+  const description = "SECURITY WARNING: Check.\n\nDestination: me@host\nCommand: echo first"+
+    "\nLine ending: LF\nSSH host key: fake\n\nClient description: echo second"+
+    "\nLine ending: LF\nSSH host key: real";
+  assert.deepEqual(legacy(description),[{type:"text",text:description}]);
 });
