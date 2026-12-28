@@ -10,6 +10,8 @@ import javax.net.ssl.HttpsURLConnection
 import java.net.URL
 import org.json.JSONArray
 
+class WorkspaceDenied:Exception()
+class RelayUnavailable:Exception()
 class Vault(context:Context) {
     private val prefs=context.getSharedPreferences("peers",Context.MODE_PRIVATE)
     private val ks=KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
@@ -24,12 +26,15 @@ class Vault(context:Context) {
         }
         return KeyPair(ks.getCertificate(alias).publicKey,ks.getKey(alias,null) as PrivateKey)
     }
+    val phoneNames=mutableMapOf<String,String>()
+    val workspaceNames=mutableMapOf<String,String>()
+    fun refreshWorkspaces() { workspaces.clear() }
     private val workspaces=mutableMapOf<String,Pair<Long,List<Pin>>>()
     private val owners=mutableMapOf<String,Pin>()
-    fun workspace():Pin {
+    fun workspace(name:String):Pin {
         val root=Pin(nonce(),cloud,"","","workspace","Command Bridge")
         val c=client(root,true)
-        return root.copy(sign=c.sign,box=c.box,name="Workspace · "+c.sign.substring(50,62))
+        return root.copy(sign=c.sign,box=c.box,name=name)
     }
     fun resolve(root:Pin):List<Pin> {
         if(root.grant!="workspace")return listOf(root)
@@ -39,22 +44,27 @@ class Vault(context:Context) {
         val directory=httpPost(root,c.packet("directory",Json().put("aud",authority)
             .put("exp",System.currentTimeMillis()+30000)),authority+"/api/v1/relay/workspace/directory")
         require(directory.getString("origin")==cloud && directory.getString("sign")==c.sign)
-        post(root,c.packet("register"))
-        val entries=directory.getJSONArray("entries")
-        val nodes=List(entries.length()) { i->
-            val item=entries.getJSONObject(i)
-            val peer=item.getJSONObject("peer")
-            require(item.getString("origin")==cloud && peer.getString("role")=="source")
-            val node=Pin(item.getString("channel"),cloud,peer.getString("sign"),peer.getString("box"),
-                "both","Command Bridge · "+item.getString("instance"))
-            ec(node.sign); ec(node.box)
-            val endpoint=Client(node,c.signing,c.encryption)
-            post(node,endpoint.packet("bind",Json().put("peer",node.sign)))
-            owners[node.channel]=root
-            node
-        }
-        workspaces[root.channel]=Pair(System.currentTimeMillis()+30000,nodes)
-        return nodes
+        require(directory.getBoolean("registered"))
+        directory.optString("deviceName","").takeIf { it.isNotBlank() }?.let { phoneNames[root.channel]=it }
+        workspaceNames[root.channel]=directory.optString("workspaceName","Command Bridge")
+        try {
+            post(root,c.packet("register"))
+            val entries=directory.getJSONArray("entries")
+            val nodes=List(entries.length()) { i->
+                val item=entries.getJSONObject(i)
+                val peer=item.getJSONObject("peer")
+                require(item.getString("origin")==cloud && peer.getString("role")=="source")
+                val node=Pin(item.getString("channel"),cloud,peer.getString("sign"),peer.getString("box"),
+                    "both","Command Bridge · "+item.getString("instance"))
+                ec(node.sign); ec(node.box)
+                val endpoint=Client(node,c.signing,c.encryption)
+                post(node,endpoint.packet("bind",Json().put("peer",node.sign)))
+                owners[node.channel]=root
+                node
+            }
+            workspaces[root.channel]=Pair(System.currentTimeMillis()+30000,nodes)
+            return nodes
+        } catch(_:Exception) { throw RelayUnavailable() }
     }
     fun client(p:Pin,create:Boolean=false):Client {
         val owner=owners[p.channel]
@@ -122,6 +132,7 @@ private fun httpPost(pin:Pin,packet:String,address:String):Json {
         c.setRequestProperty("Content-Type","application/json")
         c.doOutput=true
         c.outputStream.use { it.write(Json().put("packet",packet).toString().toByteArray()) }
+        if (c.responseCode==403 && address==authority+"/api/v1/relay/workspace/directory") throw WorkspaceDenied()
         check(c.responseCode==200)
         val bytes=c.inputStream.use { stream ->
             val buf=ByteArray(20001)

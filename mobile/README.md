@@ -52,9 +52,8 @@ Before release, test both platforms on physical devices with real cameras and en
 ## Jadaptive workspace
 
 Choose **Connect to relay**, then **Jadaptive hosted relay**. Tap the
-12-character workspace code to copy it. Choose **Next**, sign in to Activation
-if prompted, select the intended workspace and choose **Connect phone**.
-Paste the code you copied from your own phone. If the five-minute request
+12-character workspace code to copy it. Check or edit the phone name that will be shared with Activation. Choose **Next**, sign in to Activation
+if prompted, select the intended workspace, paste the code you copied from your own phone and choose **Connect phone**. If the five-minute request
 expires, use **Workspace setup** on the existing entry and tap **Next** again. Confirm only an enrolment you initiated. Return to the app
 and keep it open for approvals. These builds poll in the foreground.
 The app refreshes the authorised node list from Activation so newly assigned

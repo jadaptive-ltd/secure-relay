@@ -40,6 +40,12 @@ class MainActivity:FragmentActivity() {
     private var offer by mutableStateOf<Offer?>(null)
     private var message by mutableStateOf("")
     private var secret by mutableStateOf("")
+    private fun phoneName():String {
+        val setting=runCatching {
+            android.provider.Settings.Global.getString(contentResolver,android.provider.Settings.Global.DEVICE_NAME)
+        }.getOrNull()
+        return (setting?.trim()?.takeIf { it.isNotBlank() } ?: android.os.Build.MODEL).take(48)
+    }
     private var connecting by mutableStateOf(false)
     private var workspace by mutableStateOf<Pin?>(null)
     private val scan=registerForActivityResult(ScanContract()) { result ->
@@ -100,9 +106,35 @@ class MainActivity:FragmentActivity() {
                 finally {busy=false}
             }
         }
+        val states=remember { mutableStateMapOf<String,String>() }
+        val phones=remember { mutableStateMapOf<String,String>() }
+        val titles=remember { mutableStateMapOf<String,String>() }
+        var refresh by remember { mutableStateOf(true) }
         fun poll() = launch {
-            val targets=withContext(Dispatchers.IO) {
-                pins.flatMap { root -> runCatching { vault.resolve(root) }.getOrDefault(emptyList()) }
+            if(refresh) {
+                vault.refreshWorkspaces()
+                refresh=false
+            }
+            val targets=mutableListOf<Pin>()
+            val owners=mutableMapOf<String,String>()
+            for(root in pins) {
+                if(root.grant!="workspace") {targets.add(root); continue}
+                val key=root.channel
+                states[key]=try {
+                    val nodes=withContext(Dispatchers.IO){vault.resolve(root)}
+                    vault.phoneNames[key]?.let { phones[key]=it }
+                    titles[key]=vault.workspaceNames[key] ?: "Command Bridge"
+                    nodes.forEach { owners[it.channel]=key }
+                    targets.addAll(nodes)
+                    when(nodes.size) {
+                        0 -> "Registered · No nodes assigned"
+                        1 -> "Connected · 1 node"
+                        else -> "Connected · "+nodes.size+" nodes"
+                    }
+                } catch(e:CancellationException){throw e}
+                catch(_:WorkspaceDenied) { "Registration not confirmed" }
+                catch(_:RelayUnavailable) { "Registered · Relay unavailable" }
+                catch(_:Exception) { "Cannot check registration" }
             }
             for(p in targets) {
                 if(task!=null || !active || offer!=null) break
@@ -113,11 +145,16 @@ class MainActivity:FragmentActivity() {
                     }
                     if(t!=null && active && offer==null && t.exp>System.currentTimeMillis() && vault.available(t))task=t
                 } catch(e:CancellationException){throw e}
-                catch(_:Exception) {message="Cannot reach or verify "+p.name+". If keys were lost, remove and pair again."}
+                catch(_:Exception) {
+                    val key=owners[p.channel]
+                    if(key!=null) states[key]="Registered · Cannot reach a node"
+                    else message="Cannot reach or verify "+p.name+". If keys were lost, remove and pair again."
+                }
             }
         }
         LaunchedEffect(active,pins) {
             if(!active)return@LaunchedEffect
+            refresh=true
             var next=0L
             while(isActive) {
                 now=System.currentTimeMillis()
@@ -131,7 +168,7 @@ class MainActivity:FragmentActivity() {
         }
         fun connect(root:Pin) {
             val client=vault.client(root)
-            val packet=client.packet("enrol-device",Json().put("aud",authority)
+            val packet=client.packet("enrol-device",Json().put("aud",authority).put("deviceName",root.name)
                 .put("exp",System.currentTimeMillis()+300000))
             startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,
                 android.net.Uri.parse(authority+"/customer/relay#"+packet)))
@@ -142,7 +179,7 @@ class MainActivity:FragmentActivity() {
             val root=workspace
             if(root==null)connecting=false
             else {
-                if(root !in pins)vault.forget(root)
+                if(pins.none { it.channel==root.channel })vault.forget(root)
                 workspace=null
             }
             message=""
@@ -255,7 +292,7 @@ class MainActivity:FragmentActivity() {
                     Text("Connect to relay",fontSize=21.sp,fontWeight=FontWeight.SemiBold)
                     Text("For Command Bridge, connect to the relay hosted by Jadaptive.",color=muted)
                     Button(modifier=Modifier.fillMaxWidth(),enabled=!busy,onClick={
-                        launch { workspace=withContext(Dispatchers.IO){vault.workspace()} }
+                        launch { workspace=withContext(Dispatchers.IO){vault.workspace(phoneName())} }
                     }) { Text("Jadaptive hosted relay") }
                     HorizontalDivider()
                     Text("Have a pairing QR code? Scan it to connect directly.",color=muted)
@@ -269,6 +306,12 @@ class MainActivity:FragmentActivity() {
                 } else BoxCard {
                     val code=root.sign.substring(50,62)
                     Text("Connect to Jadaptive",fontSize=21.sp,fontWeight=FontWeight.SemiBold)
+                    var deviceName by androidx.compose.runtime.saveable.rememberSaveable(root.channel) {
+                        mutableStateOf(if(root.name.startsWith("Workspace · "))phoneName() else root.name)
+                    }
+                    OutlinedTextField(value=deviceName,onValueChange={if(it.length<=48)deviceName=it},
+                        label={Text("Phone name")},singleLine=true,modifier=Modifier.fillMaxWidth())
+                    Text("This name will appear in Activation.",color=muted)
                     Label("WORKSPACE CODE")
                     OutlinedButton(modifier=Modifier.fillMaxWidth(),onClick={
                         val clip=ClipData.newPlainText("Workspace code",code)
@@ -283,14 +326,15 @@ class MainActivity:FragmentActivity() {
                         Icon(if(copied) Icons.Outlined.Check else Icons.Outlined.ContentCopy,"Copy workspace code")
                     }
                     Text(if(copied)"Code copied." else "Tap the code to copy it.")
-                    Text("Tap Next to open Activation. Sign in if asked, select your workspace, then tap Connect phone and paste the code.",color=muted)
-                    Button(modifier=Modifier.fillMaxWidth(),enabled=!busy,onClick={
+                    Text("Tap Next to open Activation. Sign in if asked, select your workspace, paste the code and tap Connect phone.",color=muted)
+                    Button(modifier=Modifier.fillMaxWidth(),enabled=!busy && deviceName.isNotBlank(),onClick={
                         launch {
-                            if(root !in pins) {
-                                vault.save(pins+root)
-                                pins=pins+root
-                            }
-                            connect(root)
+                            val named=root.copy(name=deviceName.trim())
+                            val updated=pins.filterNot { it.channel==root.channel }+named
+                            vault.save(updated)
+                            pins=updated
+                            workspace=named
+                            connect(named)
                             workspace=null
                             connecting=false
                         }
@@ -303,23 +347,32 @@ class MainActivity:FragmentActivity() {
                     Text(if(pins.isEmpty())"Pair your first application" else "No pending requests",
                         fontSize=21.sp,fontWeight=FontWeight.SemiBold)
                     Text(if(pins.isEmpty())"Connect this phone to receive approval and input requests." else
-                        "Checking paired applications while Secure Relay is open.",color=muted)
+                        "Connection status is shown below.",color=muted)
                     Button(modifier=Modifier.fillMaxWidth(),enabled=!busy,onClick={
                         message=""
                         connecting=true
                     }) { Text("Connect to relay") }
                 }
-                if(pins.isNotEmpty())Label("PAIRED APPLICATIONS")
+                if(pins.isNotEmpty())Label("CONNECTIONS")
                 pins.forEach { p->
                     BoxCard {
-                        Text(p.name,fontSize=19.sp,fontWeight=FontWeight.SemiBold)
-                        Text(p.origin,color=muted)
                         if(p.grant=="workspace") {
-                            OutlinedButton(enabled=!busy,onClick={message=""; workspace=p; connecting=true}) {
-                                Text("Workspace setup")
+                            val state=states[p.channel] ?: "Checking registration…"
+                            Text(titles[p.channel] ?: "Command Bridge",fontSize=19.sp,fontWeight=FontWeight.SemiBold)
+                            Text(phones[p.channel] ?: if(p.name.startsWith("Workspace · "))phoneName() else p.name,color=muted)
+                            Text(state,color=if(state.startsWith("Connected"))mint else muted)
+                            if(state=="Registration not confirmed") {
+                                Text("Finish setup in Activation. If you removed this phone, choose Connect to relay for a new code.",color=muted)
+                                OutlinedButton(enabled=!busy,onClick={message=""; workspace=p; connecting=true}) {
+                                    Text("Workspace setup")
+                                }
                             }
                             Text("Remove the registration in Activation before deleting it here.",color=muted)
-                        } else Text("Access · "+p.grant)
+                        } else {
+                            Text(p.name,fontSize=19.sp,fontWeight=FontWeight.SemiBold)
+                            Text(p.origin,color=muted)
+                            Text("Access · "+p.grant)
+                        }
                         TextButton(enabled=!busy,onClick={remove=p}){Text("Remove",color=Color(0xffffada6))}
                     }
                 }

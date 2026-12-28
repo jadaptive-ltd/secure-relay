@@ -74,24 +74,28 @@ enum Transport {
         return try data.object()
     }
 
-    static func resolve(_ root:Pin) async throws -> [Pin] {
+    enum ConnectionError:Error { case relay }
+    static func resolve(_ root:Pin) async throws -> (String,String?,[Pin]) {
         try require(root.origin==cloud && root.grant=="workspace")
         let c=try Vault.load(root)
         let packet=try c.packet("directory",["aud":authority,"exp":clockMS+30000])
         let doc=try await fetch(authority+"/api/v1/relay/workspace/directory",packet)
         try require(doc["origin"] as? String==cloud && doc["sign"] as? String==c.sign)
         guard let entries=doc["entries"] as? [Object] else {throw RelayError.invalid}
-        _=try await post(root,c.packet("register"))
-        var pins=[Pin]()
-        for entry in entries {
-            guard entry["origin"] as? String==cloud,let peer=entry["peer"] as? Object,
-                  peer["role"] as? String=="source" else {throw RelayError.invalid}
-            let node=try Pin(channel:entry.text("channel"),origin:cloud,sign:peer.text("sign"),
-                box:peer.text("box"),grant:"both",name:"Command Bridge · "+entry.text("instance"))
-            let client=Client(pin:node,signing:c.signing,encryption:c.encryption)
-            _=try await post(node,client.packet("bind",["peer":node.sign]))
-            pins.append(node)
-        }
-        return pins
+        try require(doc["registered"] as? Bool == true)
+        do {
+            _=try await post(root,c.packet("register"))
+            var pins=[Pin]()
+            for entry in entries {
+                guard entry["origin"] as? String==cloud,let peer=entry["peer"] as? Object,
+                      peer["role"] as? String=="source" else {throw RelayError.invalid}
+                let node=try Pin(channel:entry.text("channel"),origin:cloud,sign:peer.text("sign"),
+                    box:peer.text("box"),grant:"both",name:"Command Bridge · "+entry.text("instance"))
+                let client=Client(pin:node,signing:c.signing,encryption:c.encryption)
+                _=try await post(node,client.packet("bind",["peer":node.sign]))
+                pins.append(node)
+            }
+            return (doc["workspaceName"] as? String ?? "Command Bridge", doc["deviceName"] as? String, pins)
+        } catch { throw ConnectionError.relay }
     }
 }

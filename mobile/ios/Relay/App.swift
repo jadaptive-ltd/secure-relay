@@ -16,6 +16,10 @@ struct Home:View {
     @Environment(\.scenePhase) var phase
     @AppStorage("pins") var stored = Data()
     @Environment(\.openURL) var openURL
+    @State var deviceName=""
+    @State var states=[String:String]()
+    @State var phones=[String:String]()
+    @State var titles=[String:String]()
     @State var workspaceCache=[String:(Int64,[Pin])]()
     @State var foreground=false
     @State var scanning = false
@@ -66,7 +70,7 @@ struct Home:View {
         .onChange(of:phase,initial:true) { _,value in
             foreground = value == .active
             if value == .background { secret=""; prompt=nil }
-            if value == .active { pollTime=0 }
+            if value == .active { pollTime=0; workspaceCache.removeAll() }
         }
         .task {
             while !Task.isCancelled {
@@ -100,8 +104,9 @@ struct Home:View {
                 do {
                     let seed=Pin(channel:nonce(),origin:Transport.cloud,sign:"",box:"",grant:"workspace",name:"")
                     let c=try Vault.create(seed)
+                    deviceName=String(UIDevice.current.name.prefix(48))
                     workspace=Pin(channel:seed.channel,origin:seed.origin,sign:c.sign,box:c.box,
-                        grant:"workspace",name:"Workspace · "+String(c.sign.dropFirst(50).prefix(12)))
+                        grant:"workspace",name:deviceName)
                     status=""
                 } catch { status="Could not create workspace keys." }
             }
@@ -118,7 +123,7 @@ struct Home:View {
     @ViewBuilder var connection:some View {
         Button {
             if let p=workspace {
-                if !pins.contains(p) { Vault.remove(p) }
+                if !pins.contains(where:{$0.id==p.id}) { Vault.remove(p) }
                 workspace=nil
             } else { connecting=false }
             copied=false; status=""
@@ -127,6 +132,9 @@ struct Home:View {
             let code=String(p.sign.dropFirst(50).prefix(12))
             card {
                 Text("Connect to Jadaptive").font(.title2.bold())
+                TextField("Phone name",text:$deviceName).textFieldStyle(.roundedBorder)
+                    .accessibilityLabel("Phone name")
+                Text("This name will appear in Activation.").foregroundStyle(.secondary)
                 label("Workspace code")
                 Button {
                     UIPasteboard.general.setItems([["public.utf8-plain-text":code]],
@@ -140,18 +148,21 @@ struct Home:View {
                     }.padding(12).background(canvasColor,in:RoundedRectangle(cornerRadius:10))
                 }.accessibilityLabel("Copy workspace code, "+code)
                 Text(copied ? "Code copied." : "Tap the code to copy it.")
-                Text("Tap Next to open Activation. Sign in if asked, select your workspace, then tap Connect phone and paste the code.").foregroundStyle(.secondary)
+                Text("Tap Next to open Activation. Sign in if asked, select your workspace, paste the code and tap Connect phone.").foregroundStyle(.secondary)
                 primary("Next","arrow.right") {
                     do {
-                        let packet=try Vault.load(p).packet("enrol-device",["aud":Transport.authority,"exp":clockMS+300000])
+                        var named=p
+                        named.name=deviceName.trimmingCharacters(in:.whitespacesAndNewlines)
+                        let packet=try Vault.load(p).packet("enrol-device",["aud":Transport.authority,
+                            "deviceName":named.name,"exp":clockMS+300000])
                         guard let url=URL(string:Transport.authority+"/customer/relay#"+packet) else {throw RelayError.invalid}
-                        if !pins.contains(p) { stored=try JSONEncoder().encode(pins+[p]) }
+                        stored=try JSONEncoder().encode(pins.filter{$0.id != p.id}+[named])
                         openURL(url) { accepted in
                             if accepted { connecting=false; workspace=nil; copied=false }
                             else { status="Cannot open Activation." }
                         }
                     } catch { status="Cannot open Activation." }
-                }
+                }.disabled(deviceName.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty || deviceName.utf16.count>48)
             }
         } else { connectionOptions }
     }
@@ -160,20 +171,30 @@ struct Home:View {
             Image(systemName:pins.isEmpty ? "qrcode.viewfinder":"checkmark.shield").font(.system(size:42)).foregroundStyle(emerald)
             Text(pins.isEmpty ? "Pair your first application":"No pending requests").font(.title2.bold())
             Text(pins.isEmpty ? "Connect this phone to receive approval and input requests." :
-                "Checking paired applications while Secure Relay is open.").foregroundStyle(.secondary)
+                "Connection status is shown below.").foregroundStyle(.secondary)
             primary("Connect to relay","link") { status=""; connecting=true }
         }
-        if !pins.isEmpty { label("Paired applications") }
+        if !pins.isEmpty { label("Connections") }
         ForEach(pins) { p in
             card {
-                Text(p.name).font(.headline)
-                Text(p.origin).foregroundStyle(.secondary)
                 if p.grant=="workspace" {
-                    Button("Workspace setup") {
-                        status=""; workspace=p; copied=false; connecting=true
-                    }.disabled(busy)
+                    let state=states[p.id] ?? "Checking registration…"
+                    let phone=p.name.hasPrefix("Workspace · ") ? UIDevice.current.name : p.name
+                    Text(titles[p.id] ?? "Command Bridge").font(.headline)
+                    Text(phones[p.id] ?? phone).foregroundStyle(.secondary)
+                    Text(state).foregroundStyle(state.hasPrefix("Connected") ? emerald : Color.secondary)
+                    if state=="Registration not confirmed" {
+                        Text("Finish setup in Activation. If you removed this phone, choose Connect to relay for a new code.")
+                        Button("Workspace setup") {
+                            deviceName=phone; status=""; workspace=p; copied=false; connecting=true
+                        }.disabled(busy)
+                    }
                     Text("Remove the registration in Activation before deleting it here.").foregroundStyle(.secondary)
-                } else { Text("Access · "+p.grant) }
+                } else {
+                    Text(p.name).font(.headline)
+                    Text(p.origin).foregroundStyle(.secondary)
+                    Text("Access · "+p.grant)
+                }
                 Button("Remove",role:.destructive){ remove=p }.disabled(busy)
             }
         }
@@ -270,11 +291,18 @@ struct Home:View {
             if root.grant != "workspace" { targets.append(root);continue }
             do {
                 if (workspaceCache[root.id]?.0 ?? 0)<=clockMS {
-                    let nodes=try await Transport.resolve(root)
+                    let (title,device,nodes)=try await Transport.resolve(root)
+                    phones[root.id]=device
+                    titles[root.id]=title
                     workspaceCache[root.id]=(clockMS+30000,nodes)
                 }
-                targets += workspaceCache[root.id]?.1 ?? []
-            } catch {status="Check the workspace registration in Activation."}
+                let nodes=workspaceCache[root.id]?.1 ?? []
+                states[root.id]=nodes.isEmpty ? "Registered · No nodes assigned" :
+                    (nodes.count==1 ? "Connected · 1 node" : "Connected · \(nodes.count) nodes")
+                targets += nodes
+            } catch RelayError.denied { states[root.id]="Registration not confirmed" }
+            catch Transport.ConnectionError.relay { states[root.id]="Registered · Relay unavailable" }
+            catch { states[root.id]="Cannot check registration" }
         }
         for p in targets {
             guard foreground && !connecting && !scanning && !busy && offer==nil && prompt==nil else{return}
@@ -285,7 +313,11 @@ struct Home:View {
                     guard owner(p) != nil,foreground,!connecting && !scanning,!busy,offer==nil,prompt==nil,Vault.available(t) else {continue}
                     status=""; prompt=t
                 }
-            } catch { status="Cannot reach or verify "+p.name+". If keys were lost, remove and pair again." }
+            } catch {
+                if let root=owner(p),root.grant=="workspace" {
+                    states[root.id]="Registered · Cannot reach a node"
+                } else { status="Cannot reach or verify "+p.name+". If keys were lost, remove and pair again." }
+            }
         }
     }
     func answer(_ p:Prompt,positive:Bool) async {
