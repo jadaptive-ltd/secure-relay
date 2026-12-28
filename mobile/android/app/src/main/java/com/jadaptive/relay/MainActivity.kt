@@ -2,6 +2,9 @@
 package com.jadaptive.relay
 
 import android.os.Bundle
+import android.content.ClipData
+import android.content.ClipboardManager
+import androidx.activity.compose.BackHandler
 import android.view.WindowManager
 import androidx.activity.compose.setContent
 import androidx.biometric.BiometricPrompt
@@ -37,9 +40,11 @@ class MainActivity:FragmentActivity() {
     private var offer by mutableStateOf<Offer?>(null)
     private var message by mutableStateOf("")
     private var secret by mutableStateOf("")
+    private var connecting by mutableStateOf(false)
+    private var workspace by mutableStateOf<Pin?>(null)
     private val scan=registerForActivityResult(ScanContract()) { result ->
         result.contents?.let {
-            try { offer=Offer(it); message="" } catch (_:Exception) { message="Invalid or expired Secure Relay code." }
+            try { offer=Offer(it); connecting=false; message="" } catch (_:Exception) { message="Invalid or expired Secure Relay code." }
         }
     }
     override fun onStop() {
@@ -49,8 +54,15 @@ class MainActivity:FragmentActivity() {
         super.onStop()
     }
     override fun onStart() { super.onStart(); active=true }
+    override fun onSaveInstanceState(out:Bundle) {
+        super.onSaveInstanceState(out)
+        out.putBoolean("connecting",connecting)
+        out.putString("workspace",workspace?.json()?.toString())
+    }
     override fun onCreate(state:Bundle?) {
         super.onCreate(state)
+        connecting=state?.getBoolean("connecting")==true
+        workspace=state?.getString("workspace")?.let { Pin.read(Json(it)) }
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         setContent { MaterialTheme(colorScheme=colors) { Screen() } }
     }
@@ -110,7 +122,7 @@ class MainActivity:FragmentActivity() {
             while(isActive) {
                 now=System.currentTimeMillis()
                 if((task?.exp?:Long.MAX_VALUE)<=now) { task=null;secret="";message="Request expired." }
-                if(!busy && now>=next && task==null && offer==null && pins.isNotEmpty()) {
+                if(!connecting && !busy && now>=next && task==null && offer==null && pins.isNotEmpty()) {
                     poll()
                     next=now+maxOf(5000L,pins.size*3000L)
                 }
@@ -124,6 +136,18 @@ class MainActivity:FragmentActivity() {
             startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,
                 android.net.Uri.parse(authority+"/customer/relay#"+packet)))
         }
+        var copied by remember(workspace) { mutableStateOf(false) }
+        fun back() {
+            if(busy)return
+            val root=workspace
+            if(root==null)connecting=false
+            else {
+                if(root !in pins)vault.forget(root)
+                workspace=null
+            }
+            message=""
+        }
+        BackHandler(enabled=connecting) { back() }
         val o=offer
         val t=task
         Surface(Modifier.fillMaxSize(),color=bg) {
@@ -224,25 +248,66 @@ class MainActivity:FragmentActivity() {
                         Text(if(t.kind=="approval") "Deny" else "Cancel input")
                     }
                 }
+            } else if(connecting) {
+                TextButton(enabled=!busy,onClick={back()}) { Text("Back") }
+                val root=workspace
+                if(root==null) BoxCard {
+                    Text("Connect to relay",fontSize=21.sp,fontWeight=FontWeight.SemiBold)
+                    Text("For Command Bridge, connect to the relay hosted by Jadaptive.",color=muted)
+                    Button(modifier=Modifier.fillMaxWidth(),enabled=!busy,onClick={
+                        launch { workspace=withContext(Dispatchers.IO){vault.workspace()} }
+                    }) { Text("Jadaptive hosted relay") }
+                    HorizontalDivider()
+                    Text("Have a pairing QR code? Scan it to connect directly.",color=muted)
+                    OutlinedButton(modifier=Modifier.fillMaxWidth(),enabled=!busy,onClick={
+                        scan.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE)
+                            .setPrompt("Scan a Secure Relay code").setBeepEnabled(false).setOrientationLocked(false))
+                    }) {
+                        Icon(Icons.Outlined.QrCodeScanner,null)
+                        Text("  Scan pairing code")
+                    }
+                } else BoxCard {
+                    val code=root.sign.substring(50,62)
+                    Text("Connect to Jadaptive",fontSize=21.sp,fontWeight=FontWeight.SemiBold)
+                    Label("WORKSPACE CODE")
+                    OutlinedButton(modifier=Modifier.fillMaxWidth(),onClick={
+                        val clip=ClipData.newPlainText("Workspace code",code)
+                        clip.description.extras=android.os.PersistableBundle().apply {
+                            putBoolean("android.content.extra.IS_SENSITIVE",true)
+                        }
+                        getSystemService(ClipboardManager::class.java)?.setPrimaryClip(clip)
+                        copied=true
+                    }) {
+                        Text(code,fontFamily=FontFamily.Monospace,fontSize=18.sp)
+                        Spacer(Modifier.width(12.dp))
+                        Icon(if(copied) Icons.Outlined.Check else Icons.Outlined.ContentCopy,"Copy workspace code")
+                    }
+                    Text(if(copied)"Code copied." else "Tap the code to copy it.")
+                    Text("Tap Next to open Activation. Sign in if asked, select your workspace, then tap Connect phone and paste the code.",color=muted)
+                    Button(modifier=Modifier.fillMaxWidth(),enabled=!busy,onClick={
+                        launch {
+                            if(root !in pins) {
+                                vault.save(pins+root)
+                                pins=pins+root
+                            }
+                            connect(root)
+                            workspace=null
+                            connecting=false
+                        }
+                    }) { Text("Next") }
+                }
             } else {
                 BoxCard {
                     Icon(if(pins.isEmpty())Icons.Outlined.QrCodeScanner else Icons.Outlined.VerifiedUser,null,
                         Modifier.size(44.dp),tint=mint)
                     Text(if(pins.isEmpty())"Pair your first application" else "No pending requests",
                         fontSize=21.sp,fontWeight=FontWeight.SemiBold)
-                    Text(if(pins.isEmpty())"For Command Bridge, choose Connect workspace. For a standalone relay, scan the pairing code." else
+                    Text(if(pins.isEmpty())"Connect this phone to receive approval and input requests." else
                         "Checking paired applications while Secure Relay is open.",color=muted)
                     Button(modifier=Modifier.fillMaxWidth(),enabled=!busy,onClick={
-                        scan.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE)
-                            .setPrompt("Scan a Secure Relay code").setBeepEnabled(false).setOrientationLocked(false))
-                    }) {Text("Scan pairing code")}
-                    OutlinedButton(enabled=!busy,onClick={
-                        launch {
-                            val root=withContext(Dispatchers.IO){vault.workspace()}
-                            vault.save(pins+root)
-                            pins=pins+root
-                        }
-                    }) { Text("Connect workspace") }
+                        message=""
+                        connecting=true
+                    }) { Text("Connect to relay") }
                 }
                 if(pins.isNotEmpty())Label("PAIRED APPLICATIONS")
                 pins.forEach { p->
@@ -250,10 +315,10 @@ class MainActivity:FragmentActivity() {
                         Text(p.name,fontSize=19.sp,fontWeight=FontWeight.SemiBold)
                         Text(p.origin,color=muted)
                         if(p.grant=="workspace") {
-                            Text("Enter the code above in Activation to link this phone. Remove the registration in Activation before deleting it here.")
-                            OutlinedButton(enabled=!busy,onClick={launch { connect(p) }}) {
-                                Text("Open Activation")
+                            OutlinedButton(enabled=!busy,onClick={message=""; workspace=p; connecting=true}) {
+                                Text("Workspace setup")
                             }
+                            Text("Remove the registration in Activation before deleting it here.",color=muted)
                         } else Text("Access · "+p.grant)
                         TextButton(enabled=!busy,onClick={remove=p}){Text("Remove",color=Color(0xffffada6))}
                     }

@@ -1,6 +1,6 @@
 # Jadaptive Secure Relay for iOS and Android
 
-These GPL-3.0-only apps are v2 recipients. Use a test relay and disposable data until physical-device checks are complete. The apps check for requests while open. For Command Bridge, choose **Connect workspace** and open Activation on your phone. For a standalone server, use QR pairing. Background push is not yet enabled.
+These GPL-3.0-only apps are v2 recipients. Use a test relay and disposable data until physical-device checks are complete. The apps check for requests while open. For Command Bridge, choose **Connect to relay** and **Jadaptive hosted relay** to open Activation on your phone. For a standalone server, use QR pairing. Background push is not yet enabled.
 
 <img src="screenshots/ios-home.png" width="270" alt="iOS first launch"> <img src="screenshots/ios-input.png" width="270" alt="iOS confidential input with a synthetic request">
 
@@ -8,7 +8,7 @@ These GPL-3.0-only apps are v2 recipients. Use a test relay and disposable data 
 
 1. Set up the [v2 relay and source](../docs/pairing.md) on an HTTPS control origin trusted by the phone. Register the Java or Node source, then disable further source registrations if desired. Set the recipient policy to `pairing`.
 2. On the source, display a fresh v2 QR code. Use `approval` for yes/no requests, `input` for private text, or `both` if necessary. Keep the QR private.
-3. Open Secure Relay and choose **Scan pairing code**. Check the origin, source signing key and requested access against the trusted application. Give it a distinctive local name and select **Allow and pair**.
+3. Open Secure Relay and choose **Connect to relay**, then **Scan pairing code**. Check the origin, source signing key and requested access against the trusted application. Give it a distinctive local name and select **Allow and pair**.
 4. Compare the device signing key shown on the phone with the claim on the source. Confirm there before the offer expires. Repeat for additional sources or relays.
 5. Keep the app open. Check the local name, origin, prompt and deadline. Approving or sending requires enrolled biometrics. Denying sends false and cancelling private input sends null. The app clears private input on backgrounding. An unanswered request can return while valid. If delivery is uncertain, request a fresh interaction.
 
@@ -51,9 +51,11 @@ Before release, test both platforms on physical devices with real cameras and en
 
 ## Jadaptive workspace
 
-Choose **Connect workspace**, then **Open Activation**. Sign in to Activation,
-select the intended workspace and enter the 12-character code displayed on
-your own phone. Confirm only an enrolment you initiated. Return to the app
+Choose **Connect to relay**, then **Jadaptive hosted relay**. Tap the
+12-character workspace code to copy it. Choose **Next**, sign in to Activation
+if prompted, select the intended workspace and choose **Connect phone**.
+Paste the code you copied from your own phone. If the five-minute request
+expires, use **Workspace setup** on the existing entry and tap **Next** again. Confirm only an enrolment you initiated. Return to the app
 and keep it open for approvals. These builds poll in the foreground.
 The app refreshes the authorised node list from Activation so newly assigned
 nodes can use the same registration.

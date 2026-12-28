@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import SwiftUI
+import UIKit
 import LocalAuthentication
 import AVFoundation
 
@@ -18,6 +19,9 @@ struct Home:View {
     @State var workspaceCache=[String:(Int64,[Pin])]()
     @State var foreground=false
     @State var scanning = false
+    @State var connecting = false
+    @State var workspace:Pin?
+    @State var copied = false
     @State var offer:Offer?
     @State var prompt:Prompt?
     @State var remove:Pin?
@@ -49,6 +53,7 @@ struct Home:View {
                         if busy { ProgressView().tint(emerald) }
                         if let o = offer { pairing(o) }
                         else if let p = prompt { response(p) }
+                        else if connecting { connection }
                         else { overview }
                     }.padding(22).frame(maxWidth:640)
                 }
@@ -67,7 +72,7 @@ struct Home:View {
             while !Task.isCancelled {
                 now=clockMS
                 if let p=prompt,p.exp<=now {prompt=nil; secret=""; status="Request expired."}
-                if foreground && prompt==nil && offer==nil && !busy && !scanning && now>=pollTime {
+                if foreground && prompt==nil && offer==nil && !busy && !connecting && !scanning && now>=pollTime {
                     pollTime=now+Int64(max(5,pins.count*3))*1000
                     Task { await poll() }
                 }
@@ -78,7 +83,7 @@ struct Home:View {
             Scanner { raw in
                 scanning=false
                 guard let raw else { return }
-                do { offer=try Offer(raw); name=""; status="" }
+                do { offer=try Offer(raw); connecting=false; name=""; status="" }
                 catch { status="Invalid or expired Secure Relay code." }
             }.ignoresSafeArea()
         }
@@ -87,42 +92,87 @@ struct Home:View {
             Button("Remove \(p.name)",role:.destructive) { Task { await forget(p) } }
         } message: { p in Text(p.origin+"\nThis device will need to pair again.") }
     }
+    var connectionOptions:some View {
+        card {
+            Text("Connect to relay").font(.title2.bold())
+            Text("For Command Bridge, connect to the relay hosted by Jadaptive.").foregroundStyle(.secondary)
+            primary("Jadaptive hosted relay","cloud") {
+                do {
+                    let seed=Pin(channel:nonce(),origin:Transport.cloud,sign:"",box:"",grant:"workspace",name:"")
+                    let c=try Vault.create(seed)
+                    workspace=Pin(channel:seed.channel,origin:seed.origin,sign:c.sign,box:c.box,
+                        grant:"workspace",name:"Workspace · "+String(c.sign.dropFirst(50).prefix(12)))
+                    status=""
+                } catch { status="Could not create workspace keys." }
+            }
+            Divider()
+            Text("Have a pairing QR code? Scan it to connect directly.").foregroundStyle(.secondary)
+            Button {
+                Task {
+                    if await AVCaptureDevice.requestAccess(for:.video) { scanning=true }
+                    else { status="Allow camera access in Settings to scan a pairing code." }
+                }
+            } label: { Label("Scan pairing code",systemImage:"qrcode.viewfinder") }
+        }
+    }
+    @ViewBuilder var connection:some View {
+        Button {
+            if let p=workspace {
+                if !pins.contains(p) { Vault.remove(p) }
+                workspace=nil
+            } else { connecting=false }
+            copied=false; status=""
+        } label: { Label("Back",systemImage:"chevron.left") }
+        if let p=workspace {
+            let code=String(p.sign.dropFirst(50).prefix(12))
+            card {
+                Text("Connect to Jadaptive").font(.title2.bold())
+                label("Workspace code")
+                Button {
+                    UIPasteboard.general.setItems([["public.utf8-plain-text":code]],
+                        options:[.localOnly:true,.expirationDate:Date().addingTimeInterval(300)])
+                    copied=true
+                } label: {
+                    HStack {
+                        Text(verbatim:code).font(.system(.title3,design:.monospaced).bold())
+                        Spacer()
+                        Image(systemName:copied ? "checkmark":"doc.on.doc")
+                    }.padding(12).background(canvasColor,in:RoundedRectangle(cornerRadius:10))
+                }.accessibilityLabel("Copy workspace code, "+code)
+                Text(copied ? "Code copied." : "Tap the code to copy it.")
+                Text("Tap Next to open Activation. Sign in if asked, select your workspace, then tap Connect phone and paste the code.").foregroundStyle(.secondary)
+                primary("Next","arrow.right") {
+                    do {
+                        let packet=try Vault.load(p).packet("enrol-device",["aud":Transport.authority,"exp":clockMS+300000])
+                        guard let url=URL(string:Transport.authority+"/customer/relay#"+packet) else {throw RelayError.invalid}
+                        if !pins.contains(p) { stored=try JSONEncoder().encode(pins+[p]) }
+                        openURL(url) { accepted in
+                            if accepted { connecting=false; workspace=nil; copied=false }
+                            else { status="Cannot open Activation." }
+                        }
+                    } catch { status="Cannot open Activation." }
+                }
+            }
+        } else { connectionOptions }
+    }
     @ViewBuilder var overview:some View {
         card {
             Image(systemName:pins.isEmpty ? "qrcode.viewfinder":"checkmark.shield").font(.system(size:42)).foregroundStyle(emerald)
             Text(pins.isEmpty ? "Pair your first application":"No pending requests").font(.title2.bold())
-            Text(pins.isEmpty ? "For Command Bridge, choose Connect workspace. For a standalone relay, scan the pairing code." :
+            Text(pins.isEmpty ? "Connect this phone to receive approval and input requests." :
                 "Checking paired applications while Secure Relay is open.").foregroundStyle(.secondary)
-            primary("Scan pairing code","qrcode.viewfinder") {
-                Task {
-                    if await AVCaptureDevice.requestAccess(for:.video) {scanning=true}
-                    else {status="Allow camera access in Settings to scan a pairing code."}
-                }
-            }
+            primary("Connect to relay","link") { status=""; connecting=true }
         }
-        Button("Connect workspace") {
-            do {
-                let seed=Pin(channel:nonce(),origin:Transport.cloud,sign:"",box:"",grant:"workspace",name:"")
-                let c=try Vault.create(seed)
-                let root=Pin(channel:seed.channel,origin:seed.origin,sign:c.sign,box:c.box,
-                    grant:"workspace",name:"Workspace · "+String(c.sign.dropFirst(50).prefix(12)))
-                stored=try JSONEncoder().encode(pins+[root])
-            } catch { status="Could not create workspace keys." }
-        }.disabled(busy)
         if !pins.isEmpty { label("Paired applications") }
         ForEach(pins) { p in
             card {
                 Text(p.name).font(.headline)
                 Text(p.origin).foregroundStyle(.secondary)
                 if p.grant=="workspace" {
-                    Text("Enter the code above in Activation. Remove the registration there before deleting it here.")
-                    Button("Open Activation") {
-                        do {
-                            let packet=try Vault.load(p).packet("enrol-device",["aud":Transport.authority,"exp":clockMS+300000])
-                            guard let url=URL(string:Transport.authority+"/customer/relay#"+packet) else {throw RelayError.invalid}
-                            openURL(url)
-                        } catch { status="Cannot open Activation." }
-                    }
+                    Button("Workspace setup") {
+                        status=""; workspace=p; copied=false; connecting=true
+                    }.disabled(busy)
+                    Text("Remove the registration in Activation before deleting it here.").foregroundStyle(.secondary)
                 } else { Text("Access · "+p.grant) }
                 Button("Remove",role:.destructive){ remove=p }.disabled(busy)
             }
@@ -227,12 +277,12 @@ struct Home:View {
             } catch {status="Check the workspace registration in Activation."}
         }
         for p in targets {
-            guard foreground && !scanning && !busy && offer==nil && prompt==nil else{return}
+            guard foreground && !connecting && !scanning && !busy && offer==nil && prompt==nil else{return}
             do {
                 let c=try client(p)
                 if let packet=try await Transport.post(p,c.packet("poll")) {
                     let t=try c.open(packet)
-                    guard owner(p) != nil,foreground,!scanning,!busy,offer==nil,prompt==nil,Vault.available(t) else {continue}
+                    guard owner(p) != nil,foreground,!connecting && !scanning,!busy,offer==nil,prompt==nil,Vault.available(t) else {continue}
                     status=""; prompt=t
                 }
             } catch { status="Cannot reach or verify "+p.name+". If keys were lost, remove and pair again." }
