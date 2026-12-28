@@ -1,6 +1,6 @@
 # Jadaptive Secure Relay for iOS and Android
 
-These GPL-3.0-only apps are v2 recipients. Use a test relay and disposable data until physical-device checks are complete. The apps check for requests while open. Background push, Activation sign-in and recipient invitation codes are outside this preview.
+These GPL-3.0-only apps are v2 recipients. Use a test relay and disposable data until physical-device checks are complete. The apps check for requests while open. For Command Bridge, choose **Connect workspace** and open Activation on your phone. For a standalone server, use QR pairing. Background push is not yet enabled.
 
 <img src="screenshots/ios-home.png" width="270" alt="iOS first launch"> <img src="screenshots/ios-input.png" width="270" alt="iOS confidential input with a synthetic request">
 
@@ -63,3 +63,7 @@ before deleting it locally. Local deletion alone leaves the server binding in
 place. Standalone relays continue to use QR pairing. Keep existing installs
 and their keys intact when testing preview builds. If Android reports a
 signing conflict, use another device or emulator instead of uninstalling.
+
+## App and notification icons
+
+The full-bleed master is `relay-icon.svg`. Export at 1024 × 1024 in RGB without alpha for the iOS AppIcon catalogue. iOS uses the app icon for notifications. Android uses separate adaptive foreground and background layers, with a monochrome layer on API 33 and above. Use `R.drawable.ic_stat_relay` for the notification small icon. The manifest also declares it as the Firebase Messaging default for future integration. No push SDK or notification permission is enabled by these assets.

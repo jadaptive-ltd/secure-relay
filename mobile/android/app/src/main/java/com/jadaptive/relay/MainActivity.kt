@@ -132,7 +132,7 @@ class MainActivity:FragmentActivity() {
             Row(verticalAlignment=Alignment.CenterVertically) {
                 Image(painterResource(R.drawable.jadaptive_logo),"Jadaptive",Modifier.width(116.dp).height(29.dp))
                 Spacer(Modifier.weight(1f))
-                Icon(Icons.Outlined.Shield,null,tint=mint)
+                Text("v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",color=muted,fontSize=12.sp)
             }
             Text("Secure Relay",fontSize=32.sp,fontWeight=FontWeight.Bold)
             if(message.isNotBlank())Text(message,color=Color(0xffffc89e))
@@ -230,7 +230,7 @@ class MainActivity:FragmentActivity() {
                         Modifier.size(44.dp),tint=mint)
                     Text(if(pins.isEmpty())"Pair your first application" else "No pending requests",
                         fontSize=21.sp,fontWeight=FontWeight.SemiBold)
-                    Text(if(pins.isEmpty())"Scan the QR code shown by an application you trust." else
+                    Text(if(pins.isEmpty())"For Command Bridge, choose Connect workspace. For a standalone relay, scan the pairing code." else
                         "Checking paired applications while Secure Relay is open.",color=muted)
                     Button(modifier=Modifier.fillMaxWidth(),enabled=!busy,onClick={
                         scan.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE)

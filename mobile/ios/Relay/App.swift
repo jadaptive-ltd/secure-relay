@@ -39,7 +39,10 @@ struct Home:View {
                         HStack {
                             Image("jadaptive-logo").resizable().scaledToFit().frame(width:120)
                             Spacer()
-                            Image(systemName:"shield.lefthalf.filled").foregroundStyle(emerald).font(.title2)
+                            if let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String,
+                               let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String {
+                                Text("v\(version) (\(build))").font(.caption).foregroundStyle(.secondary)
+                            }
                         }
                         Text("Secure Relay").font(.largeTitle.bold())
                         if !status.isEmpty { Text(status).foregroundStyle(.secondary) }
@@ -88,7 +91,7 @@ struct Home:View {
         card {
             Image(systemName:pins.isEmpty ? "qrcode.viewfinder":"checkmark.shield").font(.system(size:42)).foregroundStyle(emerald)
             Text(pins.isEmpty ? "Pair your first application":"No pending requests").font(.title2.bold())
-            Text(pins.isEmpty ? "Scan the QR code shown by an application you trust." :
+            Text(pins.isEmpty ? "For Command Bridge, choose Connect workspace. For a standalone relay, scan the pairing code." :
                 "Checking paired applications while Secure Relay is open.").foregroundStyle(.secondary)
             primary("Scan pairing code","qrcode.viewfinder") {
                 Task {
