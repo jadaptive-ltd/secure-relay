@@ -79,6 +79,10 @@ for (const engine of ["chromium","firefox","webkit"]) {
       command + "\nLine ending: LF\nSSH host key: SHA256:example\n\nClient description: <b>Client</b>\nCommand: fake";
     await page.setViewportSize({width:375,height:760});
     await visit("one");
+    const help=page.getByRole("link",{name:"What is this?"});
+    assert.equal(await help.getAttribute("href"),"https://jadaptive.com/secure-relay");
+    assert.equal(await help.getAttribute("rel"),"noopener noreferrer");
+    assert.equal(await help.getAttribute("referrerpolicy"),"no-referrer");
     assert.equal(await page.locator("#description .warning-alert strong").textContent(),"Security warning");
     assert.equal(await page.locator("#description .strong strong").textContent(),"demo@host:22");
     assert.equal(await page.locator("#description .fingerprint code").textContent(),"SHA256:example");

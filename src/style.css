@@ -32,3 +32,7 @@ button:disabled{opacity:.6}
 .relay-details .prompt-code.expanded { max-height:none; }
 .relay-details .prompt-toggle { background:none; border:none; padding:.6rem 0; font:inherit; font-size:.9rem; font-weight:600; color:#73e4bd; cursor:pointer; }
 .relay-details .prompt-toggle[hidden] { display:none; }
+
+.relay-heading { display:flex; align-items:baseline; gap:1rem; justify-content:space-between; flex-wrap:wrap; margin-bottom:1rem; }
+.relay-heading > :first-child { margin:0; color:#75e4d2; }
+.relay-heading .relay-help { font-size:.94rem; color:#75e4d2; text-underline-offset:.25em; text-decoration:underline; }

@@ -148,6 +148,9 @@ struct Home:View {
             label(p.kind=="input" ? "Confidential input":"Approval")
             Text(p.pin.name).font(.title2.bold())
             Text(p.pin.origin).foregroundStyle(.secondary)
+            if let help = URL(string:"https://jadaptive.com/secure-relay") {
+                Link("What is this?",destination:help)
+            }
             ForEach(p.rows.indices,id:\.self) { i in PromptDetail(row:p.rows[i]) }.id(p.id)
             Text("Expires in \(max(0,(p.exp-now)/1000))s").foregroundStyle(.secondary)
             if p.kind=="input" { SecureField("Private response",text:$secret).textFieldStyle(.roundedBorder) }

@@ -199,6 +199,14 @@ class MainActivity:FragmentActivity() {
                     Label(if(t.kind=="input") "CONFIDENTIAL INPUT" else "APPROVAL")
                     Text(t.pin.name,fontSize=22.sp,fontWeight=FontWeight.Bold)
                     Text(t.pin.origin,color=muted)
+                    TextButton(enabled=!busy,onClick={
+                        try {
+                            startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,
+                                android.net.Uri.parse("https://jadaptive.com/secure-relay")))
+                        } catch (_:android.content.ActivityNotFoundException) {
+                            message="Visit jadaptive.com/secure-relay in your browser."
+                        }
+                    }) { Text("What is this?") }
                     key(t.id) { t.rows.forEach { PromptDetail(it) } }
                     Text("Expires in "+maxOf(0,(t.exp-now)/1000)+"s",color=muted)
                     if(t.kind=="input")OutlinedTextField(secret,{secret=it.take(512)},singleLine=true,
