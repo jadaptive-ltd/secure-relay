@@ -28,7 +28,7 @@ async function run() {
   const [,raw,,secret]=qr.split(":");
   s.save(channel,r.me,"both");
   const id=nonce(), now=Date.now();
-  const data=await s.seal(channel,{prompt:"Enter the test code"});
+  const data=await s.seal(channel,{prompt:"Enter the test code",display:[{type:"info-alert",text:"Enter the test code"}]});
   const request=await s.sign("request",{id,channel,kind:"input",exp:now+60000,data});
   const proof=createHmac("sha256",Buffer.from(secret,"base64url")).update(
     ["sr2",hash(raw),"recipient",r.me.sign,r.me.box,id].join("\n")).digest("base64url");

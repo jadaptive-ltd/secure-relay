@@ -101,6 +101,7 @@ struct Offer {
 }
 
 struct Prompt: Identifiable {
+    let rows:[Detail]
     let pin:Pin
     let id,kind,text:String
     let exp:Int64
@@ -156,7 +157,7 @@ struct Client {
         let sealed = try AES.GCM.SealedBox(nonce:AES.GCM.Nonce(data:Data(url64:fields[2])),
             ciphertext:Data(url64:fields[3]),tag:Data(url64:fields[4]))
         let body = try AES.GCM.open(sealed,using:key,authenticating:fields[0].bytes).object()
-        return try Prompt(pin:pin,id:p.text("id"),kind:kind,text:body.text("prompt"),exp:p.expiry())
+        return try Prompt(rows:details(body.text("prompt"),body),pin:pin,id:p.text("id"),kind:kind,text:body.text("prompt"),exp:p.expiry())
     }
     func answer(_ prompt:Prompt,value:Any,now:Int64 = clockMS) throws -> String {
         try require(prompt.pin == pin && prompt.exp>now &&
@@ -173,4 +174,56 @@ struct Client {
         let data = [aad,"",result.nonce.withUnsafeBytes{Data($0).url64},result.ciphertext.url64,result.tag.url64].joined(separator:".")
         return try packet("respond",["exp":prompt.exp,"data":data,"request":prompt.id])
     }
+}
+
+struct Detail {
+    let type:String
+    let text:String
+    let label:String?
+    init(_ type:String,_ text:String,_ label:String?=nil) {
+        self.type=type; self.text=text; self.label=label
+    }
+}
+
+func details(_ prompt:String, _ body:Object=[:]) -> [Detail] {
+    let types=["text","strong","fingerprint","command","warning-alert","error-alert","info-alert"]
+    if let raw=body["display"] as? [Object], (1...24).contains(raw.count) {
+        let rows=raw.compactMap { row -> Detail? in
+            guard let type=row["type"] as? String,types.contains(type),
+                  let text=row["text"] as? String,!text.isEmpty else { return nil }
+            let label=row["label"] as? String
+            if let label {
+                guard label.utf16.count<=80,!label.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty,
+                      label.rangeOfCharacter(from:.controlCharacters)==nil else {return nil}
+            } else if row["label"] != nil { return nil }
+            return Detail(type,text,label)
+        }
+        let fallback=rows.map { ($0.label.map { $0+": " } ?? "")+$0.text }.joined(separator:"\n")
+        if rows.count==raw.count && fallback.utf8.elementsEqual(prompt.utf8) { return rows }
+    }
+    func match(_ pattern:String) -> [String]? {
+        let text=prompt as NSString
+        guard let re=try? NSRegularExpression(pattern:pattern),
+              let m=re.firstMatch(in:prompt,range:NSRange(location:0,length:text.length)) else {return nil}
+        return (0..<m.numberOfRanges).map { i in
+            let r=m.range(at:i)
+            return r.location==NSNotFound ? "" : text.substring(with:r)
+        }
+    }
+    if let m=match(#"\A(?:([^\n]+)\n)?(SECURITY WARNING: [^\n]+)\n\nDestination: ([^\n]+)\nCommand: ([\s\S]+?)\nLine ending: (LF|CR|CRLF|NONE)\nSSH host key: ([^\n]+)(?:\n([\s\S]+))?\z"#) {
+        var rows=[Detail]()
+        if !m[1].isEmpty { rows.append(Detail("strong",m[1])) }
+        rows += [Detail("warning-alert",m[2]), Detail("strong",m[3],"Destination"),
+                 Detail("command",m[4],"Command"), Detail("text",m[5],"Line ending"),
+                 Detail("fingerprint",m[6],"SSH host key")]
+        let prefix="\nClient description: "
+        if m[7].hasPrefix(prefix) {rows.append(Detail("text",String(m[7].dropFirst(prefix.count)),"Client description"))}
+        else if !m[7].isEmpty {rows.append(Detail("text",m[7]))}
+        return rows
+    }
+    if let m=match(#"\A([^\n]+)\nDestination: ([^\n]+)\nSSH host key: ([^\n]+)\n([\s\S]+)\z"#) {
+        return [Detail("strong",m[1]),Detail("strong",m[2],"Destination"),
+                Detail("fingerprint",m[3],"SSH host key"),Detail("warning-alert",m[4])]
+    }
+    return [Detail("text",prompt)]
 }

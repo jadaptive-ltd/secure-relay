@@ -77,7 +77,7 @@ class Offer(qr:String, now:Long=System.currentTimeMillis()) {
         return b64(mac.doFinal(listOf("sr2",digest,"recipient",sign,box,id).joinToString("\n").toByteArray()))
     }
 }
-class Task(val pin:Pin,val id:String,val kind:String,val prompt:String,val exp:Long)
+class Task(val pin:Pin,val id:String,val kind:String,val prompt:String,val exp:Long,val rows:List<Detail> = details(prompt))
 class Client(val pin:Pin,val signing:KeyPair,val encryption:KeyPair) {
     val sign=b64(signing.public.encoded)
     val box=b64(encryption.public.encoded)
@@ -110,7 +110,9 @@ class Client(val pin:Pin,val signing:KeyPair,val encryption:KeyPair) {
         require(j.header.algorithm==JWEAlgorithm.ECDH_ES && j.header.encryptionMethod==EncryptionMethod.A256GCM &&
             j.header.compressionAlgorithm==null)
         j.decrypt(ECDHDecrypter(encryption.private,emptySet(),Curve.P_256))
-        return Task(pin,p.getString("id"),kind,Json(j.payload.toString()).getString("prompt"),p.getLong("exp"))
+        val body=Json(j.payload.toString())
+        val prompt=body.getString("prompt")
+        return Task(pin,p.getString("id"),kind,prompt,p.getLong("exp"),details(prompt,body))
     }
     fun answer(t:Task,value:Any?,now:Long=System.currentTimeMillis()):String {
         require(t.pin==pin && t.exp>now &&
@@ -120,4 +122,46 @@ class Client(val pin:Pin,val signing:KeyPair,val encryption:KeyPair) {
         j.encrypt(ECDHEncrypter(ec(pin.box)))
         return packet("respond",Json().put("data",j.serialize()).put("exp",t.exp).put("request",t.id))
     }
+}
+
+data class Detail(val type:String,val text:String,val label:String?=null)
+
+private val types=setOf("text","strong","fingerprint","command","warning-alert","error-alert","info-alert")
+private val legacyInput=Regex("""(?:([^\n]+)\n)?(SECURITY WARNING: [^\n]+)\n\nDestination: ([^\n]+)\nCommand: ([\s\S]+?)\nLine ending: (LF|CR|CRLF|NONE)\nSSH host key: ([^\n]+)(?:\n([\s\S]+))?""")
+private val legacyHost=Regex("""([^\n]+)\nDestination: ([^\n]+)\nSSH host key: ([^\n]+)\n([\s\S]+)""")
+
+fun details(prompt:String,body:Json=Json()):List<Detail> {
+    val raw=body.optJSONArray("display")
+    if(raw!=null && raw.length() in 1..24) {
+        val checked=runCatching {
+            List(raw.length()) { i ->
+                val row=raw.getJSONObject(i)
+                val type=row.get("type") as String
+                val text=row.get("text") as String
+                val label=if(row.has("label")) row.get("label") as String else null
+                require(type in types && text.isNotEmpty() &&
+                    (label==null || (label.isNotBlank() && label.length<=80 && !Regex("[\\p{Cc}\\p{Cf}]").containsMatchIn(label))))
+                Detail(type,text,label)
+            }
+        }.getOrNull()
+        if(checked!=null && checked.joinToString("\n"){(it.label?.plus(": ")?:"")+it.text}==prompt) return checked
+    }
+    legacyInput.matchEntire(prompt)?.groupValues?.let { m ->
+        return buildList {
+            if(m[1].isNotEmpty()) add(Detail("strong",m[1]))
+            add(Detail("warning-alert",m[2]))
+            add(Detail("strong",m[3],"Destination"))
+            add(Detail("command",m[4],"Command"))
+            add(Detail("text",m[5],"Line ending"))
+            add(Detail("fingerprint",m[6],"SSH host key"))
+            val tail=m[7]
+            if(tail.startsWith("\nClient description: ")) add(Detail("text",tail.removePrefix("\nClient description: "),"Client description"))
+            else if(tail.isNotEmpty()) add(Detail("text",tail))
+        }
+    }
+    legacyHost.matchEntire(prompt)?.groupValues?.let { m ->
+        return listOf(Detail("strong",m[1]),Detail("strong",m[2],"Destination"),
+            Detail("fingerprint",m[3],"SSH host key"),Detail("warning-alert",m[4]))
+    }
+    return listOf(Detail("text",prompt))
 }

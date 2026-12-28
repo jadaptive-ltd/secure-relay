@@ -199,7 +199,7 @@ class MainActivity:FragmentActivity() {
                     Label(if(t.kind=="input") "CONFIDENTIAL INPUT" else "APPROVAL")
                     Text(t.pin.name,fontSize=22.sp,fontWeight=FontWeight.Bold)
                     Text(t.pin.origin,color=muted)
-                    Text(t.prompt)
+                    key(t.id) { t.rows.forEach { PromptDetail(it) } }
                     Text("Expires in "+maxOf(0,(t.exp-now)/1000)+"s",color=muted)
                     if(t.kind=="input")OutlinedTextField(secret,{secret=it.take(512)},singleLine=true,
                         label={Text("Private response")},keyboardOptions=androidx.compose.foundation.text.KeyboardOptions(
@@ -277,3 +277,46 @@ class MainActivity:FragmentActivity() {
 }
 @Composable private fun Label(s:String) = Text(s,color=mint,fontSize=12.sp,letterSpacing=1.5.sp)
 @Composable private fun KeyText(s:String) = Text(s,fontFamily=FontFamily.Monospace,fontSize=12.sp)
+
+@Composable private fun PromptDetail(row:Detail) {
+    val accent=when(row.type) {
+        "warning-alert" -> Color(0xffffcc79)
+        "error-alert" -> Color(0xffff9b99)
+        "info-alert" -> Color(0xff8ad3ff)
+        else -> null
+    }
+    if(accent!=null) {
+        val warning=row.type=="warning-alert" && row.text.startsWith("SECURITY WARNING: ")
+        Column(Modifier.fillMaxWidth().background(accent.copy(alpha=.08f),RoundedCornerShape(12.dp))
+            .border(1.dp,accent.copy(alpha=.4f),RoundedCornerShape(12.dp)).padding(14.dp),
+            verticalArrangement=Arrangement.spacedBy(5.dp)) {
+            val title=row.label ?: when(row.type) {
+                "warning-alert" -> "Warning"
+                "error-alert" -> "Error"
+                else -> "Information"
+            }
+            Text(if(warning && row.label==null) "Security warning" else title,color=accent,fontWeight=FontWeight.Bold)
+            Text(if(warning && row.label==null) row.text.removePrefix("SECURITY WARNING: ") else row.text)
+        }
+        return
+    }
+    Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+        row.label?.let { Text(it,color=muted,fontSize=13.sp,fontWeight=FontWeight.SemiBold) }
+        when(row.type) {
+            "command" -> {
+                var expanded by remember(row){mutableStateOf(false)}
+                var overflow by remember(row){mutableStateOf(false)}
+                Text(row.text,Modifier.fillMaxWidth().background(bg,RoundedCornerShape(10.dp)).padding(12.dp),
+                    fontFamily=FontFamily.Monospace,color=Color(0xffdcf7eb),fontSize=14.sp,lineHeight=21.sp,
+                    maxLines=if(expanded) Int.MAX_VALUE else 7,
+                    onTextLayout={if(!expanded) overflow=it.hasVisualOverflow})
+                if(overflow) TextButton(onClick={expanded=!expanded}) {
+                    Text(if(expanded) "Show less" else "Show full command")
+                }
+            }
+            "strong" -> Text(row.text,fontWeight=FontWeight.Bold)
+            "fingerprint" -> Text(row.text,fontFamily=FontFamily.Monospace,fontSize=13.sp,color=Color(0xffbde9db))
+            else -> Text(row.text)
+        }
+    }
+}

@@ -148,7 +148,7 @@ struct Home:View {
             label(p.kind=="input" ? "Confidential input":"Approval")
             Text(p.pin.name).font(.title2.bold())
             Text(p.pin.origin).foregroundStyle(.secondary)
-            Text(verbatim:p.text)
+            ForEach(p.rows.indices,id:\.self) { i in PromptDetail(row:p.rows[i]) }.id(p.id)
             Text("Expires in \(max(0,(p.exp-now)/1000))s").foregroundStyle(.secondary)
             if p.kind=="input" { SecureField("Private response",text:$secret).textFieldStyle(.roundedBorder) }
             primary(p.kind=="input" ? "Send securely":"Approve","lock.fill") { Task { await answer(p,positive:true) } }
@@ -262,5 +262,48 @@ struct Home:View {
             defer {Vault.remove(p)}
             if p.grant != "workspace" { _=try await Transport.post(p,Vault.load(p).packet("revoke")) }
         } catch { status="Removed locally. Revoke the channel at the relay too." }
+    }
+}
+
+private struct PromptDetail:View {
+    let row:Detail
+    @State private var expanded=false
+    @State private var height:CGFloat=0
+    @ScaledMetric private var limit:CGFloat=152
+    var body:some View {
+        if row.type.hasSuffix("-alert") {
+            let color:Color = row.type=="warning-alert" ? .orange : row.type=="error-alert" ? .red : .cyan
+            let prefix="SECURITY WARNING: "
+            let warning=row.type=="warning-alert" && row.label==nil && row.text.hasPrefix(prefix)
+            let title=row.label ?? (row.type=="warning-alert" ? "Warning" : row.type=="error-alert" ? "Error" : "Information")
+            VStack(alignment:.leading,spacing:5) {
+                Text(verbatim:warning ? "Security warning" : title).bold().foregroundStyle(color)
+                Text(verbatim:warning ? String(row.text.dropFirst(prefix.count)) : row.text)
+            }.padding(14).frame(maxWidth:.infinity,alignment:.leading)
+                .background(color.opacity(0.08),in:RoundedRectangle(cornerRadius:12))
+                .overlay(RoundedRectangle(cornerRadius:12).stroke(color.opacity(0.4)))
+        } else {
+            VStack(alignment:.leading,spacing:5) {
+                if let name=row.label {Text(verbatim:name).font(.caption.bold()).foregroundStyle(.secondary)}
+                switch row.type {
+                case "command":
+                    Text(verbatim:row.text).font(.system(.footnote,design:.monospaced))
+                        .fixedSize(horizontal:false,vertical:true)
+                        .background(GeometryReader { proxy in
+                            Color.clear.onAppear {height=proxy.size.height}
+                                .onChange(of:proxy.size.height) { height=$0 }
+                        })
+                        .frame(maxWidth:.infinity,maxHeight:expanded ? nil : limit,alignment:.topLeading)
+                        .clipped().padding(12).background(canvasColor,in:RoundedRectangle(cornerRadius:10))
+                    if height>limit {
+                        Button(expanded ? "Show less" : "Show full command") {expanded.toggle()}
+                            .font(.subheadline.bold()).padding(.vertical,6)
+                    }
+                case "strong": Text(verbatim:row.text).bold()
+                case "fingerprint": Text(verbatim:row.text).font(.system(.footnote,design:.monospaced))
+                default: Text(verbatim:row.text)
+                }
+            }
+        }
     }
 }
