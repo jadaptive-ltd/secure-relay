@@ -26,6 +26,7 @@ class Vault(context:Context) {
         }
         return KeyPair(ks.getCertificate(alias).publicKey,ks.getKey(alias,null) as PrivateKey)
     }
+    val identities=mutableMapOf<String,String>()
     val phoneNames=mutableMapOf<String,String>()
     val workspaceNames=mutableMapOf<String,String>()
     fun refreshWorkspaces() { workspaces.clear() }
@@ -45,6 +46,7 @@ class Vault(context:Context) {
             .put("exp",System.currentTimeMillis()+30000)),authority+"/api/v1/relay/workspace/directory")
         require(directory.getString("origin")==cloud && directory.getString("sign")==c.sign)
         require(directory.getBoolean("registered"))
+        identities[root.channel]=directory.optString("registeredAs","")
         directory.optString("deviceName","").takeIf { it.isNotBlank() }?.let { phoneNames[root.channel]=it }
         workspaceNames[root.channel]=directory.optString("workspaceName","Command Bridge")
         try {
@@ -55,7 +57,7 @@ class Vault(context:Context) {
                 val peer=item.getJSONObject("peer")
                 require(item.getString("origin")==cloud && peer.getString("role")=="source")
                 val node=Pin(item.getString("channel"),cloud,peer.getString("sign"),peer.getString("box"),
-                    "both","Command Bridge · "+item.getString("instance"))
+                    "both",item.optString("nodeName","").ifBlank { "Command Bridge" })
                 ec(node.sign); ec(node.box)
                 val endpoint=Client(node,c.signing,c.encryption)
                 post(node,endpoint.packet("bind",Json().put("peer",node.sign)))

@@ -75,7 +75,7 @@ enum Transport {
     }
 
     enum ConnectionError:Error { case relay }
-    static func resolve(_ root:Pin) async throws -> (String,String?,[Pin]) {
+    static func resolve(_ root:Pin) async throws -> (String,String?,String?,[Pin]) {
         try require(root.origin==cloud && root.grant=="workspace")
         let c=try Vault.load(root)
         let packet=try c.packet("directory",["aud":authority,"exp":clockMS+30000])
@@ -90,12 +90,12 @@ enum Transport {
                 guard entry["origin"] as? String==cloud,let peer=entry["peer"] as? Object,
                       peer["role"] as? String=="source" else {throw RelayError.invalid}
                 let node=try Pin(channel:entry.text("channel"),origin:cloud,sign:peer.text("sign"),
-                    box:peer.text("box"),grant:"both",name:"Command Bridge · "+entry.text("instance"))
+                    box:peer.text("box"),grant:"both",name:entry["nodeName"] as? String ?? "Command Bridge")
                 let client=Client(pin:node,signing:c.signing,encryption:c.encryption)
                 _=try await post(node,client.packet("bind",["peer":node.sign]))
                 pins.append(node)
             }
-            return (doc["workspaceName"] as? String ?? "Command Bridge", doc["deviceName"] as? String, pins)
+            return (doc["workspaceName"] as? String ?? "Command Bridge", doc["deviceName"] as? String, doc["registeredAs"] as? String, pins)
         } catch { throw ConnectionError.relay }
     }
 }

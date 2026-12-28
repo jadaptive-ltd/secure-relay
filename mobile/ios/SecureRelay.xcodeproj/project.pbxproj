@@ -218,7 +218,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CLANG_ENABLE_OBJC_WEAK = NO;
-				CURRENT_PROJECT_VERSION = 5;
+				CURRENT_PROJECT_VERSION = 6;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = "Secure Relay";
 				INFOPLIST_KEY_NSCameraUsageDescription = "Scan the QR code shown by an application you trust.";
@@ -228,6 +228,7 @@
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
 				MARKETING_VERSION = 0.4.0;
+				CODE_SIGN_ENTITLEMENTS = Relay/SecureRelay.entitlements;
 				PRODUCT_BUNDLE_IDENTIFIER = com.jadaptive.relay;
 				SDKROOT = iphoneos;
 				SWIFT_VERSION = 5.0;
@@ -241,7 +242,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CLANG_ENABLE_OBJC_WEAK = NO;
-				CURRENT_PROJECT_VERSION = 5;
+				CURRENT_PROJECT_VERSION = 6;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = "Secure Relay";
 				INFOPLIST_KEY_NSCameraUsageDescription = "Scan the QR code shown by an application you trust.";
@@ -251,6 +252,7 @@
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
 				MARKETING_VERSION = 0.4.0;
+				CODE_SIGN_ENTITLEMENTS = Relay/SecureRelay.entitlements;
 				PRODUCT_BUNDLE_IDENTIFIER = com.jadaptive.relay;
 				SDKROOT = iphoneos;
 				SWIFT_VERSION = 5.0;

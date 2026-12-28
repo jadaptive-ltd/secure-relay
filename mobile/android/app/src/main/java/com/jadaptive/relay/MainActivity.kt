@@ -40,6 +40,21 @@ internal enum class LinkState(val title:String) {
 }
 
 class MainActivity:FragmentActivity() {
+    private var linked by mutableStateOf<String?>(null)
+    private fun openLink(input:android.content.Intent) {
+        if(input.action!=android.content.Intent.ACTION_VIEW)return
+        val url=input.dataString.orEmpty()
+        input.data=null
+        if(task!=null || connecting || offer!=null) {
+            message="Finish the current action, then open the link again."
+            return
+        }
+        linked=Regex("https://activation[.]jadaptive[.]com/relay/request#([A-Za-z0-9_-]{43})").matchEntire(url)?.groupValues?.get(1) ?: ""
+    }
+    override fun onNewIntent(input:android.content.Intent) {
+        super.onNewIntent(input)
+        openLink(input)
+    }
     private val vault by lazy { Vault(this) }
     private var active by mutableStateOf(false)
     private var task by mutableStateOf<Task?>(null)
@@ -68,11 +83,13 @@ class MainActivity:FragmentActivity() {
     override fun onStart() { super.onStart(); active=true }
     override fun onSaveInstanceState(out:Bundle) {
         super.onSaveInstanceState(out)
+        out.putString("linked",linked)
         out.putBoolean("connecting",connecting)
         out.putString("workspace",workspace?.json()?.toString())
     }
     override fun onCreate(state:Bundle?) {
         super.onCreate(state)
+        if(state==null)openLink(intent) else linked=state.getString("linked")
         connecting=state?.getBoolean("connecting")==true
         workspace=state?.getString("workspace")?.let { Pin.read(Json(it)) }
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
@@ -113,7 +130,8 @@ class MainActivity:FragmentActivity() {
             }
         }
         val states=remember { mutableStateMapOf<String,LinkState>() }
-        val counts=remember { mutableStateMapOf<String,Int>() }
+        val nodesByWorkspace=remember { mutableStateMapOf<String,List<String>>() }
+        val identities=remember { mutableStateMapOf<String,String>() }
         var polling by remember { mutableStateOf(false) }
         val phones=remember { mutableStateMapOf<String,String>() }
         val titles=remember { mutableStateMapOf<String,String>() }
@@ -137,7 +155,8 @@ class MainActivity:FragmentActivity() {
                         titles[key]=vault.workspaceNames[key] ?: "Command Bridge"
                         nodes.forEach { owners[it.channel]=key }
                         targets.addAll(nodes)
-                        counts[key]=nodes.size
+                        nodesByWorkspace[key]=nodes.map { it.name }
+                        identities[key]=vault.identities[key].orEmpty()
                         if(nodes.isEmpty()) LinkState.EMPTY else LinkState.CONNECTED
                     } catch(e:CancellationException){throw e}
                     catch(_:WorkspaceDenied) { LinkState.SETUP }
@@ -151,7 +170,11 @@ class MainActivity:FragmentActivity() {
                             val client=vault.client(p)
                             post(p,client.packet("poll"))?.let{client.open(it)}
                         }
-                        if(t!=null && active && !connecting && offer==null && t.exp>System.currentTimeMillis() && vault.available(t))task=t
+                        if(t!=null && active && !connecting && offer==null && t.exp>System.currentTimeMillis() && vault.available(t)
+                            && (linked==null || (owners.containsKey(p.channel) && linked==t.id))) {
+                            task=t
+                            linked=null
+                        }
                     } catch(e:CancellationException){throw e}
                     catch(_:Exception) {
                         val key=owners[p.channel]
@@ -163,7 +186,7 @@ class MainActivity:FragmentActivity() {
                 }
             } finally { polling=false }
         }
-        LaunchedEffect(active,pins) {
+        LaunchedEffect(active,pins,linked) {
             if(!active)return@LaunchedEffect
             states.clear()
             refresh=true
@@ -358,6 +381,10 @@ class MainActivity:FragmentActivity() {
                     }) { Text("Next") }
                 }
             } else {
+                if(linked!=null) {
+                    Text("This request isn't available yet. It may have expired, be queued or belong to another account.")
+                    TextButton(onClick={ linked=null }) { Text("Show all requests") }
+                }
                 if(pins.isEmpty()) {
                     BoxCard {
                         Icon(Icons.Outlined.QrCodeScanner,null,Modifier.size(44.dp),tint=mint)
@@ -372,10 +399,10 @@ class MainActivity:FragmentActivity() {
                     pins.forEach { p-> key(p.channel) {
                         RelayCard(p,states[p.channel] ?: LinkState.CHECKING,titles[p.channel],
                             phones[p.channel] ?: if(p.name.startsWith("Workspace · "))phoneName() else p.name,
-                            counts[p.channel] ?: 0,!busy,
+                            nodesByWorkspace[p.channel].orEmpty(),identities[p.channel].orEmpty(),!busy,
                             setup={message=""; workspace=p; connecting=true},remove={remove=p})
                     } }
-                    if(pins.all { states[it.channel]==LinkState.CONNECTED }) {
+                    if(linked==null && pins.all { states[it.channel]==LinkState.CONNECTED }) {
                         Row(verticalAlignment=Alignment.CenterVertically) {
                             Icon(Icons.Outlined.Inbox,null,tint=muted)
                             Spacer(Modifier.width(10.dp))
@@ -419,7 +446,7 @@ class MainActivity:FragmentActivity() {
     }
 }
 
-@Composable internal fun RelayCard(p:Pin,state:LinkState,title:String?,phone:String,count:Int,
+@Composable internal fun RelayCard(p:Pin,state:LinkState,title:String?,phone:String,nodes:List<String>,identity:String,
         enabled:Boolean,setup:()->Unit,remove:()->Unit) {
     val hosted=p.grant=="workspace"
     val tint=when(state) {
@@ -449,7 +476,11 @@ class MainActivity:FragmentActivity() {
             fontSize=24.sp,fontWeight=FontWeight.Bold)
         if(hosted) {
             val detail=when(state) {
-                LinkState.CONNECTED -> if(count==1)"1 node" else "$count nodes"
+                LinkState.CONNECTED -> when {
+                    nodes.size==1 && nodes.first()!="Command Bridge" -> "Node · "+nodes.first()
+                    nodes.size==1 -> "1 node"
+                    else -> nodes.size.toString()+" nodes · "+nodes.take(3).joinToString(", ")+if(nodes.size>3)"…" else ""
+                }
                 LinkState.EMPTY -> "No nodes assigned"
                 LinkState.SETUP -> "Confirm this phone in Activation. If you removed it, use the menu to connect a new relay."
                 LinkState.UNAVAILABLE,LinkState.PARTIAL -> "Phone registered. Retrying automatically."
@@ -458,6 +489,13 @@ class MainActivity:FragmentActivity() {
             }
             if(detail.isNotEmpty()) Text(detail,color=muted)
             HorizontalDivider()
+            if(identity.isNotBlank() && state!=LinkState.SETUP && state!=LinkState.CHECKING) {
+                Row(verticalAlignment=Alignment.CenterVertically) {
+                    Icon(Icons.Outlined.Person,"Registered as",Modifier.size(18.dp),tint=muted)
+                    Spacer(Modifier.width(8.dp))
+                    Text(identity)
+                }
+            }
             Row(verticalAlignment=Alignment.CenterVertically) {
                 Icon(Icons.Outlined.PhoneAndroid,null,Modifier.size(18.dp),tint=muted)
                 Spacer(Modifier.width(8.dp))

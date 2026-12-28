@@ -19,14 +19,15 @@ class RelayHomeTest {
         ui.setContent {
             Column {
                 RelayMenu { connect=true }
-                RelayCard(pin,state.value,"Development","Test phone",1,true,
+                RelayCard(pin,state.value,"Test workspace","Test phone",listOf("Development"),"Google · test@example.org",true,
                     setup={ setup=true },remove={ error("Unexpected removal") })
             }
         }
-        ui.onNodeWithText("Development").assertIsDisplayed()
+        ui.onNodeWithText("Test workspace").assertIsDisplayed()
         ui.onNodeWithText("Test phone").assertIsDisplayed()
         ui.onNodeWithText("Connected").assertIsDisplayed()
-        ui.onNodeWithText("1 node").assertIsDisplayed()
+        ui.onNodeWithText("Node · Development").assertIsDisplayed()
+        ui.onNodeWithText("Google · test@example.org").assertIsDisplayed()
         ui.onNodeWithText("hidden-id",substring=true).assertDoesNotExist()
         ui.onNodeWithText("Remove connection").assertDoesNotExist()
         ui.onNodeWithText("Finish setup").assertDoesNotExist()

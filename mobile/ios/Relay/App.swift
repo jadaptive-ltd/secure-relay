@@ -24,6 +24,7 @@ struct Home:View {
     @State var deviceName=""
     @State var states=[String:LinkState]()
     @State var polling=false
+    @State var identities=[String:String]()
     @State var phones=[String:String]()
     @State var titles=[String:String]()
     @State var workspaceCache=[String:(Int64,[Pin])]()
@@ -41,6 +42,17 @@ struct Home:View {
     @State var waiting = ""
     @State var busy = false
     @State var now = clockMS
+    @State private var linked:String?
+    private func openLink(_ url:URL) {
+        guard prompt==nil, offer==nil, !busy, !connecting, !scanning else {
+            status="Finish the current action, then open the link again."
+            return
+        }
+        let prefix="https://activation.jadaptive.com/relay/request#"
+        let id=url.fragment ?? ""
+        linked = url.absoluteString==prefix+id && id.utf8.count==43 && id.range(of:"^[A-Za-z0-9_-]+$",options:.regularExpression) != nil ? id : ""
+        pollTime=0
+    }
     @State var pollTime:Int64 = 0
     var pins:[Pin] { (try? JSONDecoder().decode([Pin].self,from:stored)) ?? [] }
 
@@ -77,7 +89,13 @@ struct Home:View {
                         if let o = offer { pairing(o) }
                         else if let p = prompt { response(p) }
                         else if connecting { connection }
-                        else { overview }
+                        else {
+                            if linked != nil {
+                                Text("This request isn't available yet. It may have expired, be queued or belong to another account.")
+                                Button("Show all requests") { linked=nil; pollTime=0 }
+                            }
+                            overview
+                        }
                     }.padding(22).frame(maxWidth:640)
                 }
             }
@@ -85,6 +103,10 @@ struct Home:View {
                 canvasColor.ignoresSafeArea()
                 Image(systemName:"lock.shield").font(.largeTitle).foregroundStyle(emerald)
             }
+        }
+        .onOpenURL { openLink($0) }
+        .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
+            if let url=activity.webpageURL { openLink(url) }
         }
         .onChange(of:phase,initial:true) { _,value in
             foreground = value == .active
@@ -198,7 +220,7 @@ struct Home:View {
             }
         } else {
             ForEach(pins) { p in relayCard(p) }
-            if pins.allSatisfy({ states[$0.id] == .connected }) {
+            if linked==nil && pins.allSatisfy({ states[$0.id] == .connected }) {
                 Label("No pending requests",systemImage:"tray").foregroundStyle(.secondary)
             }
         }
@@ -208,7 +230,7 @@ struct Home:View {
         let hosted=p.grant=="workspace"
         let ready=state == .connected || state == .empty
         let phone=p.name.hasPrefix("Workspace · ") ? UIDevice.current.name : p.name
-        let count=workspaceCache[p.id]?.1.count ?? 0
+        let names=workspaceCache[p.id]?.1.map(\.name) ?? []
         return card {
             HStack {
                 Label(state.rawValue,systemImage:ready ? "checkmark.shield.fill" :
@@ -225,7 +247,12 @@ struct Home:View {
             if hosted {
                 Group {
                     switch state {
-                    case .connected: Text(count==1 ? "1 node" : "\(count) nodes")
+                    case .connected:
+                        if names.count==1,let name=names.first {
+                            Text(name=="Command Bridge" ? "1 node" : "Node · "+name)
+                        } else {
+                            Text("\(names.count) nodes · "+names.prefix(3).joined(separator:", ")+(names.count>3 ? "…" : ""))
+                        }
                     case .empty: Text("No nodes assigned")
                     case .setup: Text("Confirm this phone in Activation. If you removed it, use the menu to connect a new relay.")
                     case .partial,.unavailable: Text("Phone registered. Retrying automatically.")
@@ -234,6 +261,9 @@ struct Home:View {
                     }
                 }.foregroundStyle(.secondary)
                 Divider()
+                if let identity=identities[p.id],!identity.isEmpty,state != .setup,state != .checking {
+                    Label(identity,systemImage:"person").accessibilityLabel("Registered as "+identity)
+                }
                 Label(phones[p.id] ?? phone,systemImage:"iphone").foregroundStyle(.secondary)
                 if state == .setup {
                     primary("Finish setup","link") {
@@ -343,7 +373,8 @@ struct Home:View {
             if root.grant != "workspace" { targets.append(root);continue }
             do {
                 if (workspaceCache[root.id]?.0 ?? 0)<=clockMS {
-                    let (title,device,nodes)=try await Transport.resolve(root)
+                    let (title,device,identity,nodes)=try await Transport.resolve(root)
+                    identities[root.id]=identity
                     phones[root.id]=device
                     titles[root.id]=title
                     workspaceCache[root.id]=(clockMS+30000,nodes)
@@ -362,6 +393,8 @@ struct Home:View {
                 if let packet=try await Transport.post(p,c.packet("poll")) {
                     let t=try c.open(packet)
                     guard owner(p) != nil,foreground,!connecting && !scanning,!busy,offer==nil,prompt==nil,Vault.available(t) else {continue}
+                    if let linked, (linked != t.id || owner(p)?.grant != "workspace") { continue }
+                    linked=nil
                     status=""; prompt=t
                 }
             } catch {
