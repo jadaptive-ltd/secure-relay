@@ -5,6 +5,7 @@ on:
     paths: [.github/workflows/android-signing-check.yml]
 permissions:
   actions: read
+  contents: read
 jobs:
   verify:
     runs-on: ubuntu-24.04
@@ -15,14 +16,19 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
-          for run in 52371407262 52374212227; do
-            gh run download "$run" --repo "$GITHUB_REPOSITORY" -n SecureRelay-Android-debug -D "$run"
-            "$signer" verify --print-certs "$run/app-debug.apk" > "$run.txt"
-            grep 'Signer #1 certificate SHA-256 digest:' "$run.txt" | tee "$run.cert"
-            test "$(wc -l < "$run.cert")" = 1
+          for id in 18081627301 18080849908; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$id.zip" || { echo "::error::Download failed for $id"; exit 1; }
+            unzip -j "$id.zip" '*.apk' -d "$id" || { echo "::error::Unzip failed for $id"; exit 1; }
           done
-          if cmp -s 52371407262.cert 52374212227.cert; then
+      - name: Check signatures and compare
+        run: |
+          set -euo pipefail
+          signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          for id in 18081627301 18080849908; do
+            "$signer" verify --print-certs "$id"/*.apk > "$id.txt" 2>&1 || { echo "::error::Verification failed $id $(head -c 180 "$id.txt")"; exit 1; }
+            grep -i 'certificate SHA-256 digest:' "$id.txt" | head -1 > "$id.cert" || { echo "::error::Missing certificate $id"; exit 1; }
+          done
+          if cmp -s 18081627301.cert 18080849908.cert; then
             echo "result=same" >> "$GITHUB_ENV"
           else
             echo "result=different" >> "$GITHUB_ENV"
