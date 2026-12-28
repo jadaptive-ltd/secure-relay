@@ -1,0 +1,35 @@
+name: Android signing check
+on:
+  push:
+    branches: [feature/relay-connect-28]
+    paths: [.github/workflows/android-signing-check.yml]
+permissions:
+  actions: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Verify APK signatures from builds 3 and 4
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          for run in 52371407262 52374212227; do
+            gh run download "$run" --repo "$GITHUB_REPOSITORY" -n SecureRelay-Android-debug -D "$run"
+            "$signer" verify --print-certs "$run/app-debug.apk" > "$run.txt"
+            grep 'Signer #1 certificate SHA-256 digest:' "$run.txt" | tee "$run.cert"
+            test "$(wc -l < "$run.cert")" = 1
+          done
+          if cmp -s 52371407262.cert 52374212227.cert; then
+            echo "result=same" >> "$GITHUB_ENV"
+          else
+            echo "result=different" >> "$GITHUB_ENV"
+          fi
+      - name: Certificates differ
+        if: env.result == 'different'
+        run: echo "Fresh signing identity. Android cannot update in place."
+      - name: Certificates match
+        if: env.result == 'same'
+        run: echo "Same signing identity."
