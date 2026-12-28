@@ -12,12 +12,18 @@ let panel = Color(red:0.11,green:0.134,blue:0.138)
     var body:some Scene { WindowGroup { Home().preferredColorScheme(.dark).tint(emerald) } }
 }
 
+enum LinkState:String {
+    case checking="Checking connection…", connected="Connected", empty="Registered"
+    case setup="Finish setup", unavailable="Relay unavailable", unknown="Unable to verify connection"
+    case partial="Node unavailable"
+}
 struct Home:View {
     @Environment(\.scenePhase) var phase
     @AppStorage("pins") var stored = Data()
     @Environment(\.openURL) var openURL
     @State var deviceName=""
-    @State var states=[String:String]()
+    @State var states=[String:LinkState]()
+    @State var polling=false
     @State var phones=[String:String]()
     @State var titles=[String:String]()
     @State var workspaceCache=[String:(Int64,[Pin])]()
@@ -52,7 +58,20 @@ struct Home:View {
                                 Text("v\(version) (\(build))").font(.caption).foregroundStyle(.secondary)
                             }
                         }
-                        Text("Secure Relay").font(.largeTitle.bold())
+                        HStack {
+                            Text("Secure Relay").font(.largeTitle.bold())
+                            Spacer()
+                            if !pins.isEmpty && !connecting && offer==nil && prompt==nil {
+                                Menu {
+                                    Button { status=""; connecting=true } label: {
+                                        Label("Connect another relay",systemImage:"plus")
+                                    }
+                                } label: {
+                                    Image(systemName:"line.3.horizontal").font(.title2).foregroundStyle(.white)
+                                        .frame(width:44,height:44)
+                                }.accessibilityLabel("Relay menu")
+                            }
+                        }
                         if !status.isEmpty { Text(status).foregroundStyle(.secondary) }
                         if busy { ProgressView().tint(emerald) }
                         if let o = offer { pairing(o) }
@@ -70,13 +89,13 @@ struct Home:View {
         .onChange(of:phase,initial:true) { _,value in
             foreground = value == .active
             if value == .background { secret=""; prompt=nil }
-            if value == .active { pollTime=0; workspaceCache.removeAll() }
+            if value == .active { pollTime=0; states.removeAll(); workspaceCache.removeAll() }
         }
         .task {
             while !Task.isCancelled {
                 now=clockMS
                 if let p=prompt,p.exp<=now {prompt=nil; secret=""; status="Request expired."}
-                if foreground && prompt==nil && offer==nil && !busy && !connecting && !scanning && now>=pollTime {
+                if !polling && foreground && prompt==nil && offer==nil && !busy && !connecting && !scanning && now>=pollTime {
                     pollTime=now+Int64(max(5,pins.count*3))*1000
                     Task { await poll() }
                 }
@@ -91,10 +110,13 @@ struct Home:View {
                 catch { status="Invalid or expired Secure Relay code." }
             }.ignoresSafeArea()
         }
-        .confirmationDialog("Remove this application?",isPresented:Binding(get:{remove != nil},set:{if !$0 {remove=nil}}),
+        .confirmationDialog("Remove this connection?",isPresented:Binding(get:{remove != nil},set:{if !$0 {remove=nil}}),
                             titleVisibility:.visible,presenting:remove) { p in
-            Button("Remove \(p.name)",role:.destructive) { Task { await forget(p) } }
-        } message: { p in Text(p.origin+"\nThis device will need to pair again.") }
+            Button("Remove connection",role:.destructive) { Task { await forget(p) } }
+        } message: { p in
+            Text(p.grant=="workspace" ? "Remove the registration in Activation first. Removing it here deletes this phone’s local keys."
+                : p.origin+"\nThis device will need to pair again.")
+        }
     }
     var connectionOptions:some View {
         card {
@@ -167,35 +189,60 @@ struct Home:View {
         } else { connectionOptions }
     }
     @ViewBuilder var overview:some View {
-        card {
-            Image(systemName:pins.isEmpty ? "qrcode.viewfinder":"checkmark.shield").font(.system(size:42)).foregroundStyle(emerald)
-            Text(pins.isEmpty ? "Pair your first application":"No pending requests").font(.title2.bold())
-            Text(pins.isEmpty ? "Connect this phone to receive approval and input requests." :
-                "Connection status is shown below.").foregroundStyle(.secondary)
-            primary("Connect to relay","link") { status=""; connecting=true }
-        }
-        if !pins.isEmpty { label("Connections") }
-        ForEach(pins) { p in
+        if pins.isEmpty {
             card {
-                if p.grant=="workspace" {
-                    let state=states[p.id] ?? "Checking registration…"
-                    let phone=p.name.hasPrefix("Workspace · ") ? UIDevice.current.name : p.name
-                    Text(titles[p.id] ?? "Command Bridge").font(.headline)
-                    Text(phones[p.id] ?? phone).foregroundStyle(.secondary)
-                    Text(state).foregroundStyle(state.hasPrefix("Connected") ? emerald : Color.secondary)
-                    if state=="Registration not confirmed" {
-                        Text("Finish setup in Activation. If you removed this phone, choose Connect to relay for a new code.")
-                        Button("Workspace setup") {
-                            deviceName=phone; status=""; workspace=p; copied=false; connecting=true
-                        }.disabled(busy)
+                Image(systemName:"qrcode.viewfinder").font(.system(size:42)).foregroundStyle(emerald)
+                Text("Connect your first relay").font(.title2.bold())
+                Text("Connect this phone to receive approval and input requests.").foregroundStyle(.secondary)
+                primary("Connect to relay","link") { status=""; connecting=true }
+            }
+        } else {
+            ForEach(pins) { p in relayCard(p) }
+            if pins.allSatisfy({ states[$0.id] == .connected }) {
+                Label("No pending requests",systemImage:"tray").foregroundStyle(.secondary)
+            }
+        }
+    }
+    func relayCard(_ p:Pin) -> some View {
+        let state=states[p.id] ?? .checking
+        let hosted=p.grant=="workspace"
+        let ready=state == .connected || state == .empty
+        let phone=p.name.hasPrefix("Workspace · ") ? UIDevice.current.name : p.name
+        let count=workspaceCache[p.id]?.1.count ?? 0
+        return card {
+            HStack {
+                Label(state.rawValue,systemImage:ready ? "checkmark.shield.fill" :
+                    (state == .checking ? "arrow.triangle.2.circlepath" : "info.circle"))
+                    .font(.headline).foregroundStyle(ready ? emerald : (state == .checking ? Color.secondary : Color.orange))
+                Spacer()
+                Menu {
+                    Button("Remove connection",role:.destructive) { remove=p }
+                } label: {
+                    Image(systemName:"ellipsis").foregroundStyle(.secondary).frame(width:44,height:44)
+                }.accessibilityLabel("Connection options").disabled(busy)
+            }
+            Text(hosted ? (titles[p.id] ?? "Command Bridge") : p.name).font(.title2.bold())
+            if hosted {
+                Group {
+                    switch state {
+                    case .connected: Text(count==1 ? "1 node" : "\(count) nodes")
+                    case .empty: Text("No nodes assigned")
+                    case .setup: Text("Confirm this phone in Activation. If you removed it, use the menu to connect a new relay.")
+                    case .partial,.unavailable: Text("Phone registered. Retrying automatically.")
+                    case .unknown: Text("Retrying automatically.")
+                    case .checking: EmptyView()
                     }
-                    Text("Remove the registration in Activation before deleting it here.").foregroundStyle(.secondary)
-                } else {
-                    Text(p.name).font(.headline)
-                    Text(p.origin).foregroundStyle(.secondary)
-                    Text("Access · "+p.grant)
+                }.foregroundStyle(.secondary)
+                Divider()
+                Label(phones[p.id] ?? phone,systemImage:"iphone").foregroundStyle(.secondary)
+                if state == .setup {
+                    primary("Finish setup","link") {
+                        deviceName=phone; status=""; workspace=p; copied=false; connecting=true
+                    }
                 }
-                Button("Remove",role:.destructive){ remove=p }.disabled(busy)
+            } else {
+                Text(p.origin).foregroundStyle(.secondary)
+                Text("Access · "+p.grant).foregroundStyle(.secondary)
             }
         }
     }
@@ -286,8 +333,13 @@ struct Home:View {
         return Client(pin:p,signing:keys.signing,encryption:keys.encryption)
     }
     func poll() async {
+        guard !polling else {return}
+        polling=true
+        defer { polling=false }
+        var checked=[String:LinkState]()
         var targets=[Pin]()
-        for root in pins {
+        let snapshot=pins
+        for root in snapshot {
             if root.grant != "workspace" { targets.append(root);continue }
             do {
                 if (workspaceCache[root.id]?.0 ?? 0)<=clockMS {
@@ -297,12 +349,11 @@ struct Home:View {
                     workspaceCache[root.id]=(clockMS+30000,nodes)
                 }
                 let nodes=workspaceCache[root.id]?.1 ?? []
-                states[root.id]=nodes.isEmpty ? "Registered · No nodes assigned" :
-                    (nodes.count==1 ? "Connected · 1 node" : "Connected · \(nodes.count) nodes")
+                checked[root.id]=nodes.isEmpty ? .empty : .connected
                 targets += nodes
-            } catch RelayError.denied { states[root.id]="Registration not confirmed" }
-            catch Transport.ConnectionError.relay { states[root.id]="Registered · Relay unavailable" }
-            catch { states[root.id]="Cannot check registration" }
+            } catch RelayError.denied { checked[root.id] = .setup }
+            catch Transport.ConnectionError.relay { checked[root.id] = .unavailable }
+            catch { checked[root.id] = .unknown }
         }
         for p in targets {
             guard foreground && !connecting && !scanning && !busy && offer==nil && prompt==nil else{return}
@@ -315,10 +366,15 @@ struct Home:View {
                 }
             } catch {
                 if let root=owner(p),root.grant=="workspace" {
-                    states[root.id]="Registered · Cannot reach a node"
-                } else { status="Cannot reach or verify "+p.name+". If keys were lost, remove and pair again." }
+                    checked[root.id] = .partial
+                } else { checked[p.id] = .unavailable }
             }
         }
+        guard foreground, prompt==nil, offer==nil, snapshot==pins else { return }
+        for p in pins where p.grant != "workspace" {
+            if checked[p.id]==nil { checked[p.id] = .connected }
+        }
+        states=checked
     }
     func answer(_ p:Prompt,positive:Bool) async {
         guard !busy else{return}

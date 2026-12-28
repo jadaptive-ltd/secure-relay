@@ -33,6 +33,12 @@ private val muted=Color(0xffa2b1ad)
 private val shape=RoundedCornerShape(20.dp)
 private val colors=darkColorScheme(primary=mint,onPrimary=bg,background=bg,surface=panel)
 
+internal enum class LinkState(val title:String) {
+    CHECKING("Checking connection…"), CONNECTED("Connected"), EMPTY("Registered"),
+    SETUP("Finish setup"), UNAVAILABLE("Relay unavailable"), UNKNOWN("Unable to verify connection"),
+    PARTIAL("Node unavailable")
+}
+
 class MainActivity:FragmentActivity() {
     private val vault by lazy { Vault(this) }
     private var active by mutableStateOf(false)
@@ -106,54 +112,60 @@ class MainActivity:FragmentActivity() {
                 finally {busy=false}
             }
         }
-        val states=remember { mutableStateMapOf<String,String>() }
+        val states=remember { mutableStateMapOf<String,LinkState>() }
+        val counts=remember { mutableStateMapOf<String,Int>() }
+        var polling by remember { mutableStateOf(false) }
         val phones=remember { mutableStateMapOf<String,String>() }
         val titles=remember { mutableStateMapOf<String,String>() }
         var refresh by remember { mutableStateOf(true) }
         fun poll() = launch {
-            if(refresh) {
-                vault.refreshWorkspaces()
-                refresh=false
-            }
-            val targets=mutableListOf<Pin>()
-            val owners=mutableMapOf<String,String>()
-            for(root in pins) {
-                if(root.grant!="workspace") {targets.add(root); continue}
-                val key=root.channel
-                states[key]=try {
-                    val nodes=withContext(Dispatchers.IO){vault.resolve(root)}
-                    vault.phoneNames[key]?.let { phones[key]=it }
-                    titles[key]=vault.workspaceNames[key] ?: "Command Bridge"
-                    nodes.forEach { owners[it.channel]=key }
-                    targets.addAll(nodes)
-                    when(nodes.size) {
-                        0 -> "Registered · No nodes assigned"
-                        1 -> "Connected · 1 node"
-                        else -> "Connected · "+nodes.size+" nodes"
-                    }
-                } catch(e:CancellationException){throw e}
-                catch(_:WorkspaceDenied) { "Registration not confirmed" }
-                catch(_:RelayUnavailable) { "Registered · Relay unavailable" }
-                catch(_:Exception) { "Cannot check registration" }
-            }
-            for(p in targets) {
-                if(task!=null || !active || offer!=null) break
-                try {
-                    val t=withContext(Dispatchers.IO) {
-                        val client=vault.client(p)
-                        post(p,client.packet("poll"))?.let{client.open(it)}
-                    }
-                    if(t!=null && active && offer==null && t.exp>System.currentTimeMillis() && vault.available(t))task=t
-                } catch(e:CancellationException){throw e}
-                catch(_:Exception) {
-                    val key=owners[p.channel]
-                    if(key!=null) states[key]="Registered · Cannot reach a node"
-                    else message="Cannot reach or verify "+p.name+". If keys were lost, remove and pair again."
+            polling=true
+            try {
+                if(refresh) {
+                    vault.refreshWorkspaces()
+                    refresh=false
                 }
-            }
+                val nextStates=mutableMapOf<String,LinkState>()
+                val targets=mutableListOf<Pin>()
+                val owners=mutableMapOf<String,String>()
+                for(root in pins) {
+                    if(root.grant!="workspace") {targets.add(root); continue}
+                    val key=root.channel
+                    nextStates[key]=try {
+                        val nodes=withContext(Dispatchers.IO){vault.resolve(root)}
+                        vault.phoneNames[key]?.let { phones[key]=it }
+                        titles[key]=vault.workspaceNames[key] ?: "Command Bridge"
+                        nodes.forEach { owners[it.channel]=key }
+                        targets.addAll(nodes)
+                        counts[key]=nodes.size
+                        if(nodes.isEmpty()) LinkState.EMPTY else LinkState.CONNECTED
+                    } catch(e:CancellationException){throw e}
+                    catch(_:WorkspaceDenied) { LinkState.SETUP }
+                    catch(_:RelayUnavailable) { LinkState.UNAVAILABLE }
+                    catch(_:Exception) { LinkState.UNKNOWN }
+                }
+                for(p in targets) {
+                    if(task!=null || !active || offer!=null || connecting) return@launch
+                    try {
+                        val t=withContext(Dispatchers.IO) {
+                            val client=vault.client(p)
+                            post(p,client.packet("poll"))?.let{client.open(it)}
+                        }
+                        if(t!=null && active && !connecting && offer==null && t.exp>System.currentTimeMillis() && vault.available(t))task=t
+                    } catch(e:CancellationException){throw e}
+                    catch(_:Exception) {
+                        val key=owners[p.channel]
+                        nextStates[key ?: p.channel]=if(key==null) LinkState.UNAVAILABLE else LinkState.PARTIAL
+                    }
+                }
+                if(active && task==null && !connecting && offer==null) {
+                    pins.forEach { states[it.channel]=nextStates[it.channel] ?: LinkState.CONNECTED }
+                }
+            } finally { polling=false }
         }
         LaunchedEffect(active,pins) {
             if(!active)return@LaunchedEffect
+            states.clear()
             refresh=true
             var next=0L
             while(isActive) {
@@ -195,9 +207,14 @@ class MainActivity:FragmentActivity() {
                 Spacer(Modifier.weight(1f))
                 Text("v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",color=muted,fontSize=12.sp)
             }
-            Text("Secure Relay",fontSize=32.sp,fontWeight=FontWeight.Bold)
+            Row(verticalAlignment=Alignment.CenterVertically) {
+                Text("Secure Relay",fontSize=32.sp,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f))
+                if(pins.isNotEmpty() && o==null && t==null && !connecting) {
+                    RelayMenu { message=""; connecting=true }
+                }
+            }
             if(message.isNotBlank())Text(message,color=Color(0xffffc89e))
-            if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
+            if(busy && !polling)LinearProgressIndicator(Modifier.fillMaxWidth())
             if(o!=null) {
                 BoxCard {
                     Label("NEW CONNECTION")
@@ -341,47 +358,38 @@ class MainActivity:FragmentActivity() {
                     }) { Text("Next") }
                 }
             } else {
-                BoxCard {
-                    Icon(if(pins.isEmpty())Icons.Outlined.QrCodeScanner else Icons.Outlined.VerifiedUser,null,
-                        Modifier.size(44.dp),tint=mint)
-                    Text(if(pins.isEmpty())"Pair your first application" else "No pending requests",
-                        fontSize=21.sp,fontWeight=FontWeight.SemiBold)
-                    Text(if(pins.isEmpty())"Connect this phone to receive approval and input requests." else
-                        "Connection status is shown below.",color=muted)
-                    Button(modifier=Modifier.fillMaxWidth(),enabled=!busy,onClick={
-                        message=""
-                        connecting=true
-                    }) { Text("Connect to relay") }
-                }
-                if(pins.isNotEmpty())Label("CONNECTIONS")
-                pins.forEach { p->
+                if(pins.isEmpty()) {
                     BoxCard {
-                        if(p.grant=="workspace") {
-                            val state=states[p.channel] ?: "Checking registration…"
-                            Text(titles[p.channel] ?: "Command Bridge",fontSize=19.sp,fontWeight=FontWeight.SemiBold)
-                            Text(phones[p.channel] ?: if(p.name.startsWith("Workspace · "))phoneName() else p.name,color=muted)
-                            Text(state,color=if(state.startsWith("Connected"))mint else muted)
-                            if(state=="Registration not confirmed") {
-                                Text("Finish setup in Activation. If you removed this phone, choose Connect to relay for a new code.",color=muted)
-                                OutlinedButton(enabled=!busy,onClick={message=""; workspace=p; connecting=true}) {
-                                    Text("Workspace setup")
-                                }
-                            }
-                            Text("Remove the registration in Activation before deleting it here.",color=muted)
-                        } else {
-                            Text(p.name,fontSize=19.sp,fontWeight=FontWeight.SemiBold)
-                            Text(p.origin,color=muted)
-                            Text("Access · "+p.grant)
+                        Icon(Icons.Outlined.QrCodeScanner,null,Modifier.size(44.dp),tint=mint)
+                        Text("Connect your first relay",fontSize=21.sp,fontWeight=FontWeight.SemiBold)
+                        Text("Connect this phone to receive approval and input requests.",color=muted)
+                        Button(modifier=Modifier.fillMaxWidth(),enabled=!busy,onClick={
+                            message=""
+                            connecting=true
+                        }) { Text("Connect to relay") }
+                    }
+                } else {
+                    pins.forEach { p-> key(p.channel) {
+                        RelayCard(p,states[p.channel] ?: LinkState.CHECKING,titles[p.channel],
+                            phones[p.channel] ?: if(p.name.startsWith("Workspace · "))phoneName() else p.name,
+                            counts[p.channel] ?: 0,!busy,
+                            setup={message=""; workspace=p; connecting=true},remove={remove=p})
+                    } }
+                    if(pins.all { states[it.channel]==LinkState.CONNECTED }) {
+                        Row(verticalAlignment=Alignment.CenterVertically) {
+                            Icon(Icons.Outlined.Inbox,null,tint=muted)
+                            Spacer(Modifier.width(10.dp))
+                            Text("No pending requests",color=muted)
                         }
-                        TextButton(enabled=!busy,onClick={remove=p}){Text("Remove",color=Color(0xffffada6))}
                     }
                 }
             }
           }
         }
         remove?.let{p->
-            AlertDialog(onDismissRequest={remove=null},title={Text("Remove "+p.name+"?")},
-                text={Text(p.origin+"\nThis device will need to pair again.")},
+            AlertDialog(onDismissRequest={remove=null},title={Text("Remove "+(titles[p.channel] ?: if(p.grant=="workspace")"workspace" else p.name)+"?")},
+                text={Text(if(p.grant=="workspace") "Remove the registration in Activation first. Removing it here deletes this phone’s local keys."
+                    else p.origin+"\nThis device will need to pair again.")},
                 dismissButton={TextButton(onClick={remove=null}){Text("Keep")}},
                 confirmButton={TextButton(onClick={
                     remove=null
@@ -393,6 +401,73 @@ class MainActivity:FragmentActivity() {
                         finally {vault.forget(p)}
                     }
                 }){Text("Remove")}})
+        }
+    }
+}
+
+@Composable internal fun RelayMenu(connect:()->Unit) {
+    var menu by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick={menu=true}) {
+            Icon(Icons.Outlined.Menu,"Relay menu")
+        }
+        DropdownMenu(expanded=menu,onDismissRequest={menu=false}) {
+            DropdownMenuItem(text={Text("Connect another relay")},
+                leadingIcon={Icon(Icons.Outlined.Add,null)},
+                onClick={menu=false; connect()})
+        }
+    }
+}
+
+@Composable internal fun RelayCard(p:Pin,state:LinkState,title:String?,phone:String,count:Int,
+        enabled:Boolean,setup:()->Unit,remove:()->Unit) {
+    val hosted=p.grant=="workspace"
+    val tint=when(state) {
+        LinkState.CONNECTED,LinkState.EMPTY -> mint
+        LinkState.CHECKING -> muted
+        else -> Color(0xffffc89e)
+    }
+    BoxCard {
+        Row(verticalAlignment=Alignment.CenterVertically) {
+            Icon(when(state) {
+                LinkState.CONNECTED,LinkState.EMPTY -> Icons.Outlined.VerifiedUser
+                LinkState.CHECKING -> Icons.Outlined.Sync
+                else -> Icons.Outlined.Info
+            },null,tint=tint)
+            Spacer(Modifier.width(8.dp))
+            Text(state.title,color=tint,fontWeight=FontWeight.SemiBold,modifier=Modifier.weight(1f))
+            var menu by remember { mutableStateOf(false) }
+            Box {
+                IconButton(onClick={menu=true}) { Icon(Icons.Outlined.MoreVert,"Connection options",tint=muted) }
+                DropdownMenu(expanded=menu,onDismissRequest={menu=false}) {
+                    DropdownMenuItem(text={Text("Remove connection")},enabled=enabled,
+                        onClick={menu=false;remove()})
+                }
+            }
+        }
+        Text(if(hosted) title ?: "Command Bridge" else p.name,
+            fontSize=24.sp,fontWeight=FontWeight.Bold)
+        if(hosted) {
+            val detail=when(state) {
+                LinkState.CONNECTED -> if(count==1)"1 node" else "$count nodes"
+                LinkState.EMPTY -> "No nodes assigned"
+                LinkState.SETUP -> "Confirm this phone in Activation. If you removed it, use the menu to connect a new relay."
+                LinkState.UNAVAILABLE,LinkState.PARTIAL -> "Phone registered. Retrying automatically."
+                LinkState.UNKNOWN -> "Retrying automatically."
+                LinkState.CHECKING -> ""
+            }
+            if(detail.isNotEmpty()) Text(detail,color=muted)
+            HorizontalDivider()
+            Row(verticalAlignment=Alignment.CenterVertically) {
+                Icon(Icons.Outlined.PhoneAndroid,null,Modifier.size(18.dp),tint=muted)
+                Spacer(Modifier.width(8.dp))
+                Text(phone,color=muted)
+            }
+            if(state==LinkState.SETUP) Button(onClick=setup,enabled=enabled,
+                modifier=Modifier.fillMaxWidth()) { Text("Finish setup") }
+        } else {
+            Text(p.origin,color=muted)
+            Text("Access · "+p.grant,color=muted)
         }
     }
 }

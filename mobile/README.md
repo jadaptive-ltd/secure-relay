@@ -59,6 +59,11 @@ and keep it open for approvals. These builds poll in the foreground.
 The app refreshes the authorised node list from Activation so newly assigned
 nodes can use the same registration.
 
+After setup, the home screen shows each workspace or standalone relay and
+its connection status. A registered workspace with no assigned nodes has
+no sources to poll. Use the menu beside **Secure Relay** to **Connect another relay**.
+Use the connection’s **…** menu to remove it from this phone.
+
 To retire a device, remove its registration at /customer/relay in Activation
 before deleting it locally. Local deletion alone leaves the server binding in
 place. Standalone relays continue to use QR pairing. Keep existing installs
