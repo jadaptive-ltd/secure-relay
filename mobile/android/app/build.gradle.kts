@@ -5,13 +5,15 @@ plugins {
 }
 android {
     namespace = "com.jadaptive.relay"
-    compileSdk = 35
+    compileSdk = 36
     defaultConfig {
         applicationId = "com.jadaptive.relay"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         minSdk = 31
-        targetSdk = 35
-        versionCode = 6
+        targetSdk = 36
+        versionCode = providers.gradleProperty("relayVersionCode").orNull?.toInt()?.also {
+            require(it in 7..2100000000)
+        } ?: 6
         versionName = "0.4.0"
     }
     buildFeatures { compose = true; buildConfig = true }

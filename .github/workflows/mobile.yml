@@ -24,7 +24,7 @@ jobs:
       - name: Build Android and test protocol
         run: |
           set -o pipefail
-          gradle -p mobile/android --console=plain :app:assembleDebug :app:testDebugUnitTest 2>&1 | tee "$RUNNER_TEMP/build.log" || {
+          gradle -p mobile/android --console=plain :app:assembleDebug :app:testDebugUnitTest :app:bundleRelease -PrelayVersionCode=$((1000 + GITHUB_RUN_NUMBER)) 2>&1 | tee "$RUNNER_TEMP/build.log" || {
             grep -E '^e: |^ERROR: |^> |^Caused by:| FAILED|error:' "$RUNNER_TEMP/build.log" | head -15 | while read -r line; do echo "::error::$line"; done
             exit 1
           }
@@ -33,6 +33,11 @@ jobs:
         with:
           name: SecureRelay-Android-debug
           path: mobile/android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
+        with:
+          name: SecureRelay-Android-unsigned
+          path: mobile/android/app/build/outputs/bundle/release/app-release.aab
           if-no-files-found: error
   ios:
     runs-on: macos-15
