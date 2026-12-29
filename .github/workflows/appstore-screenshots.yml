@@ -1,6 +1,12 @@
 name: App Store screenshots
 on:
   workflow_dispatch:
+    inputs:
+      runner:
+        description: Mac runner pool
+        type: choice
+        options: [macos-26, macos-15, macos-15-intel]
+        default: macos-26
   push:
     paths:
       - 'mobile/ios/**'
@@ -10,7 +16,7 @@ permissions:
   contents: read
 jobs:
   capture:
-    runs-on: macos-15-intel
+    runs-on: ${{ inputs.runner || 'macos-26' }}
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
