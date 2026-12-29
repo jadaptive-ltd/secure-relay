@@ -1,6 +1,6 @@
 # Secure Relay for Google Play
 
-The Mobile workflow builds com.jadaptive.relay with a version code of
+The Android workflow builds com.jadaptive.relay with a version code of
 1000 plus the workflow run number. Update versionName in app/build.gradle.kts
 when the product version changes. Keep the same workflow and check Play's
 highest code before migrating CI. Reruns have the same code. Use a new
@@ -16,7 +16,7 @@ it up in a company vault. Never put either file in Git or workflow artifacts.
 
 Review the commit and workflow before running scripts with access to keys.
 From a clean checkout of that commit, run the following with the numeric
-Mobile run ID from GitHub Actions.
+Android run ID from GitHub Actions.
 
     bash mobile/android/sign-release.sh RUN_ID
 

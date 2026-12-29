@@ -3,7 +3,7 @@
 set -euo pipefail
 umask 077
 repo=jadaptive-ltd/secure-relay
-run=${1:?Mobile workflow run ID required}
+run=${1:?Android workflow run ID required}
 [[ "$run" =~ ^[0-9]+$ ]]
 sha=$(git rev-parse HEAD)
 [[ -z $(git status --porcelain) ]]
