@@ -22,6 +22,13 @@ jobs:
           node-version: 24
       - run: npm ci && mkdir -p mobile/android/build && node mobile/shared/fixture.cjs mobile/android/build/fixture.json
       - run: bash -n mobile/android/sign-release.sh && python3 mobile/android/test_play_draft.py
+      - name: Configure Android notifications for official builds
+        if: github.event_name == 'push' && github.repository == 'jadaptive-ltd/secure-relay'
+        env:
+          FIREBASE_CONFIG: ${{ secrets.RELAY_ANDROID_FIREBASE }}
+        run: |
+          test -n "$FIREBASE_CONFIG"
+          printf '%s' "$FIREBASE_CONFIG" > mobile/android/app/google-services.json
       - name: Build Android and test protocol
         run: |
           set -o pipefail

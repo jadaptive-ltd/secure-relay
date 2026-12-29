@@ -1,8 +1,10 @@
 plugins {
+    id("com.google.gms.google-services") version "4.4.3" apply false
     id("com.android.application") version "8.9.2"
     id("org.jetbrains.kotlin.android") version "2.1.21"
     id("org.jetbrains.kotlin.plugin.compose") version "2.1.21"
 }
+if (file("google-services.json").isFile) apply(plugin = "com.google.gms.google-services")
 android {
     namespace = "com.jadaptive.relay"
     compileSdk = 36
@@ -25,6 +27,7 @@ android {
     packaging { resources.excludes += setOf("META-INF/versions/9/OSGI-INF/MANIFEST.MF") }
 }
 dependencies {
+    implementation("com.google.firebase:firebase-messaging:24.1.2")
     androidTestImplementation(platform("androidx.compose:compose-bom:2025.05.01"))
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")
     debugImplementation("androidx.compose.ui:ui-test-manifest")

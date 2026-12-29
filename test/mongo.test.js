@@ -136,3 +136,26 @@ test("two relay listeners share MongoDB without affinity", {skip:!uri,timeout:30
   await b.stop();
   await db.command({ping:1});
 });
+
+test("hosted push tokens rotate, expire and follow peer revocation", {skip:!uri},async t=>{
+  const client=await new MongoClient(uri).connect();
+  const db=client.db("relay_test_"+randomUUID().replaceAll("-",""));
+  t.after(async()=>{await db.dropDatabase();await client.close()});
+  let now=Date.now();
+  const reg=await require("../src/v2/mongo").mongo(db,origin,()=>now);
+  const phone=new Endpoint(origin,"recipient",generateIdentity(),":memory:");
+  t.after(()=>phone.close());
+  const key=phone.me.sign, first=nonce(), second=nonce();
+  await db.collection("relay_peers").insertOne({_id:key,revoked:0,keys:[key,phone.me.box]});
+  const read=()=>reg.run(r=>r.pushTarget(key));
+  await reg.run(r=>r.savePush(key,first));
+  await reg.run(r=>r.savePush(key,second));
+  await reg.run(r=>r.dropPush(key,first));
+  assert.equal((await read()).token,second);
+  assert(!JSON.stringify(await reg.list()).includes(second));
+  now+=31*86400000;
+  assert.equal(await read(),null);
+  await reg.run(r=>r.savePush(key,second));
+  await reg.revoke(key);
+  assert.equal(await read(),null);
+});
