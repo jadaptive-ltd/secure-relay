@@ -1,0 +1,55 @@
+Last updated: 29 December 2026
+
+This policy covers the Secure Relay mobile apps, browser client and Jadaptive-hosted relay. Jadaptive Limited, company number 06633146, 4 Yorke Street, Hucknall, Nottinghamshire, NG15 7BT, United Kingdom, is responsible for its own processing of personal information. Contact hello@jadaptive.com for privacy enquiries.
+
+Information we process
+
+Hosted registration: account identifier, workspace, device name, public signing and encryption keys, and authorised node and channel identifiers. Activation uses your account details, such as email or username, to identify your registration. You sign in through your browser.
+
+Interactions: request identifiers, type, routing information, timing, expiry, status and encrypted messages. Browser requests may also contain readable descriptions, commands, destinations and form fields supplied by the requesting application. Keep secrets out of descriptions.
+
+Technical information: IP addresses, connection and security events, replay-prevention and rate-limit records, and relevant diagnostics.
+
+Optional browser notifications: subscription endpoint, subscription keys, device name and account association. The notification carries a request reference, not your confidential answer. Google, Apple or Mozilla may process delivery depending on your browser.
+
+Mobile permissions and storage
+
+The app uses the network to connect to your chosen relay, the camera to scan pairing QR codes locally, and operating-system biometric authentication to confirm positive responses. Camera images are not uploaded by the app. We do not receive your fingerprint, face image or biometric template. The requesting application receives a signed response, not biometric attestation.
+
+Pairing details, relay addresses, public peer keys, labels and replay-prevention identifiers are stored locally. Private keys are protected by Android Keystore or the iOS device-only Keychain. Android system app backup is disabled. The apps clear confidential input when backgrounded and do not maintain a history of submitted confidential values.
+
+The native apps check for pending requests and support notification delivery where enabled. Push notifications are delivered through platform notification services, including Firebase Cloud Messaging (Google) on Android and Apple Push Notification service (APNs) on iOS. To deliver notifications, we and the relevant provider may process an app-instance or device push token, platform, registration association, delivery metadata and notification payload. Notifications are intended to alert you to pending requests; confidential answers are not sent through push notifications. You can disable notifications in your device settings. We retain push registration information for as long as needed to deliver notifications to registered devices, and where necessary to manage invalid tokens, revocation and security. Disabling notifications on your device does not necessarily delete a server-side registration. We do not sell personal information or use Secure Relay data for targeted advertising. Operating systems and app stores may independently process information under their own policies.
+
+Encryption and access
+
+Paired native apps sign messages and encrypt request contents and replies for the intended endpoint. The relay sees routing metadata but does not hold the private keys needed to decrypt these contents in the normal paired flow. HTTPS also protects the connection.
+
+In the browser flow the relay can read the request and supplies the browser code. The browser encrypts the reply for the requesting application, which holds the decryption key. This has a different trust model from an independently installed paired app.
+
+Secure Relay does not need to send confidential answers to an AI provider to deliver them. The requesting application and destination can read your answer and may record or disclose it. Neither flow protects against a compromised endpoint or malicious receiving application.
+
+Purposes and legal bases
+
+We process information to provide the service, verify access, route messages, prevent abuse, troubleshoot, provide support and comply with law. Under UK GDPR our bases are performance of a contract where applicable, legitimate interests in operating and securing the service, and legal obligations. Optional notifications can be disabled.
+
+Retention and removal
+
+Paired requests and encrypted replies become eligible for cleanup at expiry. The paired protocol limits signed packet lifetimes to five minutes; individual requests may expire sooner. Database-backed browser request records become eligible for deletion one minute after expiry; collecting a reply removes the pending submission. In-memory requests are transient. Database cleanup is asynchronous, not a guarantee of immediate physical erasure.
+
+Account, registration, public key and channel records persist as needed to operate the service and enforce revocation. For hosted phones, remove the registration in Activation (activation.jadaptive.com/customer/relay) first, then remove the connection in the app to delete local keys. Local removal alone does not remove the hosted registration. Standalone removal attempts channel revocation; if offline, revoke it through the relay administrator as well. Disable notifications separately.
+
+We retain account and active registration information for as long as required to provide the service. Revocation and replay-prevention records are retained as necessary to prevent unauthorised reuse. Operational diagnostics, support records and backups are retained according to their operational and security purpose, applicable legal obligations and the need to resolve disputes; retention is limited to what is necessary for those purposes. Use Account & Data Deletion in the Secure Relay menu or ask us to remove a hosted registration. We may verify your identity and retain records required by law or necessary to protect the service. Deletion cannot recall information already delivered.
+
+Sharing and international transfers
+
+Information is available to authorised requesting applications and, where necessary, hosting and infrastructure providers, authentication services and notification providers. Workspace administrators manage access under their own policies. We may disclose information when required by law. We do not use confidential responses for advertising or AI model training. Our current hosted service infrastructure is in London, UK. Authentication, notification and other service providers may process data outside the UK. Where required, international transfers are protected by applicable adequacy regulations or appropriate contractual safeguards. Contact us for details. For provider information, see Firebase privacy and security and Apple’s privacy policy.
+
+Self-hosted relays
+
+Standalone pairing does not require a Jadaptive account. An independent relay operator controls its own registration, storage, logs and retention. Jadaptive does not operate those systems merely because you use our app. Where we process hosted workspace information on behalf of a customer, the customer's privacy information and applicable agreements also apply.
+
+Your rights and contact
+
+Depending on applicable law, you may have rights to access, correct, erase, restrict or object to processing, obtain a portable copy and withdraw consent where processing relies on consent. Contact hello@jadaptive.com. You may also complain to the UK Information Commissioner's Office or your applicable supervisory authority.
+
+Secure Relay is intended for professional and technical use and is not directed at children. We may update this policy as the service changes and will revise the date above.

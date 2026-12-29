@@ -11,6 +11,17 @@ import org.junit.Test
 class RelayHomeTest {
     @get:Rule val ui=createComposeRule()
 
+    @Test fun policyLinksBeforePairing() {
+        var selected:RelayPage?=null
+        ui.setContent { RelayMenu(canConnect=false,openPage={selected=it}) { error("Unexpected pairing") } }
+        for ((label,path) in listOf("Privacy Policy" to "privacy", "Account & Data Deletion" to "data-deletion")) {
+            ui.onNodeWithContentDescription("Relay menu").performClick()
+            ui.onNodeWithText("Connect another relay").assertDoesNotExist()
+            ui.onNodeWithText(label).performClick()
+            ui.runOnIdle { check(selected?.url=="https://jadaptive.com/secure-relay/$path") }
+        }
+    }
+
     @Test fun workspaceStatusAndActions() {
         val state=mutableStateOf(LinkState.CONNECTED)
         val pin=Pin("fixture",cloud,"","","workspace","Workspace · hidden-id")

@@ -232,8 +232,8 @@ class MainActivity:FragmentActivity() {
             }
             Row(verticalAlignment=Alignment.CenterVertically) {
                 Text("Secure Relay",fontSize=32.sp,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f))
-                if(pins.isNotEmpty() && o==null && t==null && !connecting) {
-                    RelayMenu { message=""; connecting=true }
+                if(o==null && t==null && !connecting) {
+                    RelayMenu(canConnect=pins.isNotEmpty()) { message=""; connecting=true }
                 }
             }
             if(message.isNotBlank())Text(message,color=Color(0xffffc89e))
@@ -432,16 +432,24 @@ class MainActivity:FragmentActivity() {
     }
 }
 
-@Composable internal fun RelayMenu(connect:()->Unit) {
+@Composable internal fun RelayMenu(canConnect:Boolean=true, openPage:((RelayPage)->Unit)?=null, connect:()->Unit) {
+    var page by remember { mutableStateOf<RelayPage?>(null) }
+    page?.let { OpenRelayPage(it) { page=null } }
     var menu by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick={menu=true}) {
             Icon(Icons.Outlined.Menu,"Relay menu")
         }
         DropdownMenu(expanded=menu,onDismissRequest={menu=false}) {
-            DropdownMenuItem(text={Text("Connect another relay")},
+            if(canConnect) DropdownMenuItem(text={Text("Connect another relay")},
                 leadingIcon={Icon(Icons.Outlined.Add,null)},
                 onClick={menu=false; connect()})
+            RelayPage.entries.forEach { item ->
+                DropdownMenuItem(text={ Text(item.title) }, onClick={
+                    menu=false
+                    if (openPage != null) openPage(item) else page=item
+                })
+            }
         }
     }
 }

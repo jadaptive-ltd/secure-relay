@@ -1,0 +1,23 @@
+You can request deletion of your Jadaptive account and associated Secure Relay data by email, even if you’ve uninstalled the app or lost your phone.
+
+Send your request to hello@jadaptive.com with the subject Secure Relay account deletion. Use the email address on your account if you can. If you’ve lost access, tell us how to reach you. We’ll verify your identity before deleting any data.
+
+Never send passwords, private keys, pairing codes or approval links. Choosing the email option creates a draft. You need to send it to start the request.
+
+Your Jadaptive account may also give you access to other products and workspaces. If you want to keep it, tell us which Secure Relay registration or data you want removed instead.
+
+What happens to your data?
+
+For a verified account deletion request, we remove your account profile, sign-in details, linked phone registrations, public keys, channel associations and notification registrations we control, subject to the exceptions below.
+
+We keep revocation records for as long as needed to prevent old keys being reused. We may retain limited security logs, billing records and support correspondence for as long as required to investigate abuse, meet legal obligations or resolve disputes. Backup copies expire through normal backup rotation.
+
+Paired requests and encrypted replies expire within five minutes and are then eligible for cleanup. We cannot recall information already delivered to another system. For data held by your organisation or an independently operated relay, contact its administrator.
+
+Remove a phone and keep your account
+
+For a hosted workspace, sign in to activation.jadaptive.com/customer/relay, select the workspace and choose Remove phone. In Secure Relay, open the connection’s menu and choose Remove connection to delete its local keys.
+
+For a standalone relay, choose Remove connection in the app. If the phone is offline or unavailable, ask the relay administrator to revoke the connection.
+
+You can read the privacy policy in the Secure Relay menu.
