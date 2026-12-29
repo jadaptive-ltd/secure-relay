@@ -16,6 +16,7 @@
   "dependencies": {
     "@noble/post-quantum": "0.7.1",
     "fastify": "^5.12.10",
+    "google-auth-library": "10.9.1",
     "jose": "6.3.1",
     "mongodb": "7.10.1",
     "qrcode": "1.5.4",

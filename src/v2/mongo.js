@@ -9,12 +9,13 @@ async function mongo(db,origin,clock=Date.now) {
   check(hello.setName || hello.msg==="isdbgrid");
   const collection = name=>db.collection("relay_"+name);
   const policy = collection("policy"), peers = collection("peers"), channels = collection("channels");
+  const push = collection("android_push");
   const invites = collection("invites"), seen = collection("seen"), locks = collection("locks");
   const pairs = collection("pairs"), requests = collection("requests"), rates = collection("rates");
   await policy.updateOne({_id:"origin",origin},{$setOnInsert:{origin}},{upsert:true});
   for (const role of roles)
     await policy.updateOne({_id:role},{$setOnInsert:{mode:"disabled",epoch:0}},{upsert:true});
-  for (const table of [invites,seen,pairs,requests,rates])
+  for (const table of [invites,seen,pairs,requests,rates,push])
     await table.createIndex({expires:1},{expireAfterSeconds:0});
   await peers.createIndex({keys:1},{unique:true});
   await pairs.createIndex({"offer.commit":1});
@@ -54,10 +55,15 @@ async function mongo(db,origin,clock=Date.now) {
     async function revoke(id) {
       check(typeof id==="string");
       const table = validId(id)?channels:peers;
+      if (table===peers) await push.deleteOne({_id:id},opts);
       check((await table.updateOne({_id:id},{$set:{revoked:1}},opts)).matchedCount);
     }
     return {
       active,policy:current,revoke,
+      savePush: (_id,token)=>push.replaceOne({_id},{_id,token,...expires(clock()+30*86400000)},
+        {...opts,upsert:true}),
+      pushTarget: _id=>push.findOne({_id,...live()},opts),
+      dropPush: (_id,token)=>push.deleteOne(token ? {_id,token} : {_id},opts),
       async configure(role,mode) {
         check(roles.includes(role) && modes.includes(mode));
         await policy.updateOne({_id:role},{$set:{mode},$inc:{epoch:1}},opts);

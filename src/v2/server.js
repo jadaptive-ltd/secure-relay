@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 const {endpoint,grants,check,validId,hash,verify,same} = require("./wire");
 
-function install(app,origin,storage,identity,sharedHost=false) {
+function install(app,origin,storage,identity,sharedHost=false,
+    send=identity.workspace && process.env.RELAY_FCM_PROJECT
+      ? require("./fcm").sender(process.env.RELAY_FCM_PROJECT) : null) {
   // Only signed, deliberately browser-enabled offers can be displayed.
   // Lookup uses the existing ticket commitment. Both QR secrets stay in the fragment.
   if (sharedHost) app.post("/pair/offer",{bodyLimit:128},async (req,reply)=>{
@@ -29,7 +31,11 @@ function install(app,origin,storage,identity,sharedHost=false) {
         epoch = policy.epoch;
       }
     }
-    return storage.run(registry=>execute(registry,p,raw,epoch));
+    const result = await storage.run(registry=>execute(registry,p,raw,epoch));
+    // Transaction callbacks can be retried. Only notify after the commit.
+    if (identity.workspace && send && p.op==="request")
+      require("./fcm").notify(storage,send,p).catch(()=>console.warn("Relay push unavailable"));
+    return result;
   }
   async function execute(registry,p,raw,epoch) {
     const now = Date.now();
@@ -41,7 +47,7 @@ function install(app,origin,storage,identity,sharedHost=false) {
     }
     // Managed channels are authorised by an independent directory. Never
     // let a normal invitation or QR offer bypass its workspace checks.
-    if (identity.workspace) check(["bind","request","respond","poll","result","cancel","revoke"].includes(op));
+    if (identity.workspace) check(["bind","request","respond","poll","push","result","cancel","revoke"].includes(op));
     if (op!=="offer") check(validId(p.channel));
     if (op === "claim") {
       const pair = await registry.pair(p.channel);
@@ -55,6 +61,15 @@ function install(app,origin,storage,identity,sharedHost=false) {
     }
     check(await registry.active(p));
     await registry.consume(p);
+    if (op==="push") {
+      check(identity.workspace && p.role==="recipient" && typeof p.fcm==="string");
+      if (!p.fcm) await registry.dropPush(p.sign);
+      else {
+        check(send && /^[A-Za-z0-9_:-]{32,1024}$/.test(p.fcm));
+        await registry.savePush(p.sign,p.fcm);
+      }
+      return {};
+    }
     if (op==="bind") {
       check(identity.workspace && typeof p.peer==="string" && p.peer.length===122);
       const source = p.role==="source" ? p.sign : p.peer;
