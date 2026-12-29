@@ -237,6 +237,7 @@ class MainActivity:FragmentActivity() {
                 }
             }
             if(message.isNotBlank())Text(message,color=Color(0xffffc89e))
+            PushSettings(pins,active,o==null && t==null && !connecting)
             if(busy && !polling)LinearProgressIndicator(Modifier.fillMaxWidth())
             if(o!=null) {
                 BoxCard {
@@ -446,7 +447,12 @@ class MainActivity:FragmentActivity() {
                     launch {
                         vault.save(pins-p)
                         pins=pins-p
-                        try {if(p.grant!="workspace")withContext(Dispatchers.IO){post(p,vault.client(p).packet("revoke"))}}
+                        try {
+                            withContext(Dispatchers.IO) {
+                                if(p.grant!="workspace") post(p,vault.client(p).packet("revoke"))
+                                else if(pushPrefs().getLong(p.channel,0)>0) registerPush(vault,p,"")
+                            }
+                        }
                         catch(_:Exception){message="Removed locally. Revoke the channel at the relay too."}
                         finally {vault.forget(p)}
                     }
