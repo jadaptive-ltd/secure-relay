@@ -23,24 +23,24 @@ class DraftTest(unittest.TestCase):
         return {}
 
     def test_internal_only(self):
-        stage(b"bundle", self.call)
+        stage(b"bundle", self.call, "0.4.0")
         self.assertEqual([c[0] for c in self.calls], ["POST","GET","POST","PUT","POST","POST"])
         _, url, data = self.calls[3]
         self.assertTrue(url.endswith("/tracks/internal"))
-        self.assertEqual(data["releases"], self.current + [{"status":"draft","versionCodes":["9"]}])
+        self.assertEqual(data["releases"], self.current + [{"name":"0.4.0 (9)","status":"draft","versionCodes":["9"]}])
         self.assertTrue(self.calls[-2][1].endswith(":validate"))
         self.assertTrue(self.calls[-1][1].endswith(":commit"))
 
     def test_preserve_draft(self):
         self.current[0]["status"] = "draft"
         with self.assertRaises(ValueError):
-            stage(b"bundle", self.call)
+            stage(b"bundle", self.call, "0.4.0")
         self.assertEqual([c[0] for c in self.calls], ["POST","GET","DELETE"])
 
     def test_wrong_digest(self):
         self.digest = "bad"
         with self.assertRaises(ValueError):
-            stage(b"bundle", self.call)
+            stage(b"bundle", self.call, "0.4.0")
         self.assertEqual([c[0] for c in self.calls], ["POST","GET","POST","DELETE"])
 
 

@@ -38,6 +38,11 @@ Play-installed build before wider distribution.
 
 ## Subsequent internal drafts
 
+Release names use only the signed bundle version and Play version code,
+for example `0.4.0 (1028)`. Install Google's bundletool JAR at
+`~/tools/bundletool-all-1.18.3.jar` or set BUNDLETOOL_JAR to its location.
+The script reads versionName directly from the signed manifest.
+
 Enable Android Publisher and IAM Credentials APIs. Grant the operator permission
 to mint short-lived tokens on the dedicated service account in play-draft.py.
 Grant that account app-specific read and testing release access in Play Console.

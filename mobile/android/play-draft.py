@@ -13,7 +13,18 @@ API = "/androidpublisher/v3/applications/com.jadaptive.relay/edits"
 ACCOUNT = "relay-play@jadaptive-cloud.iam.gserviceaccount.com"
 
 
-def stage(bundle, call):
+def version_name(path):
+    jar = Path(os.environ.get("BUNDLETOOL_JAR", Path.home()/"tools/bundletool-all-1.18.3.jar"))
+    name = subprocess.check_output([
+        "java", "-jar", jar, "dump", "manifest", f"--bundle={path}",
+        "--xpath=/manifest/@android:versionName"
+    ], text=True).strip()
+    if not name or not name.isprintable():
+        raise ValueError("Missing or invalid bundle version name")
+    return name
+
+
+def stage(bundle, call, version):
     edit = API + "/" + call("POST", API, {})["id"]
     track = edit + "/tracks/internal"
     try:
@@ -24,11 +35,11 @@ def stage(bundle, call):
         if result["sha256"].lower() != hashlib.sha256(bundle).hexdigest():
             raise ValueError("Play bundle digest mismatch")
         code = str(result["versionCode"])
-        draft = {"status": "draft", "versionCodes": [code]}
+        draft = {"name": f"{version} ({code})", "status": "draft", "versionCodes": [code]}
         call("PUT", track, {"track": "internal", "releases": current + [draft]})
         call("POST", edit + ":validate")
         call("POST", edit + ":commit")
-        print("Internal draft saved for version", code)
+        print("Internal draft saved for", draft["name"])
     except Exception:
         try:
             call("DELETE", edit)
@@ -61,7 +72,7 @@ def main(path):
             return json.loads(response.read() or b"{}")
 
     try:
-        stage(path.read_bytes(), call)
+        stage(path.read_bytes(), call, version_name(path))
     except HTTPError as exc:
         raise SystemExit(exc.read().decode()[:1000]) from None
 
