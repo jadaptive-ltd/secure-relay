@@ -1,11 +1,11 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp" android:height="108dp"
-    android:viewportWidth="108" android:viewportHeight="108">
-    <group android:pivotX="54" android:pivotY="54" android:scaleX="0.88" android:scaleY="0.88" android:translateY="1">
-        <path android:fillType="evenOdd" android:pathData="M32 49V42A19 19 0 0 1 70 42V49Q71 49 73 51L84 62Q87 65 84 68L73 79Q70 82 66 82H33Q25 82 25 74V57Q25 50 32 49Z M40 49H62V42A11 11 0 0 0 40 42Z M32 65.5a5 5 0 1 0 10 0a5 5 0 1 0 -10 0Z M46 65.5a5 5 0 1 0 10 0a5 5 0 1 0 -10 0Z M60 65.5a5 5 0 1 0 10 0a5 5 0 1 0 -10 0Z">
+    android:viewportWidth="1254" android:viewportHeight="1254">
+    <group android:pivotX="626" android:pivotY="619" android:scaleX="0.80" android:scaleY="0.80" android:translateX="1" android:translateY="8">
+        <path android:fillType="evenOdd" android:pathData="M385 585V495A241 241 0 0 1 867 495V585H878Q953 585 953 660V909Q953 984 878 984H374Q299 984 299 909V660Q299 585 374 585Z M477 585H775V495A149 149 0 0 0 477 495Z M435 699H475V743L514 720L535 755L495 778L535 801L514 836L475 813V857H435V813L396 836L375 801L415 778L375 755L396 720L435 743Z M633 699H673V743L712 720L733 755L693 778L733 801L712 836L673 813V857H633V813L594 836L573 801L613 778L573 755L594 720L633 743Z M814 718H866V831C866 889 810 919 763 890V845C787 864 814 855 814 831Z M813 681a27 27 0 1 0 54 0a27 27 0 1 0 -54 0Z">
             <aapt:attr name="android:fillColor">
-                <gradient android:startX="29" android:startY="28" android:endX="80" android:endY="80"
+                <gradient android:startX="299" android:startY="254" android:endX="953" android:endY="984"
                     android:startColor="#81FFD1" android:centerColor="#09F1C1" android:endColor="#00BDAE"/>
             </aapt:attr>
         </path>
