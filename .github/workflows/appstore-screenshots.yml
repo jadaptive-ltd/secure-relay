@@ -1,0 +1,54 @@
+name: App Store screenshots
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'mobile/ios/**'
+      - 'mobile/appstore/**'
+      - '.github/workflows/appstore-screenshots.yml'
+permissions:
+  contents: read
+jobs:
+  capture:
+    runs-on: macos-15-intel
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: 24
+      - name: Run the SwiftUI scenes on iPhone and iPad
+        run: bash mobile/appstore/capture.sh
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
+        with:
+          name: simulator-captures
+          path: store/
+          if-no-files-found: error
+          retention-days: 1
+  format:
+    needs: capture
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        with:
+          name: simulator-captures
+          path: store/
+      - name: Check captures and create branded screenshots
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y imagemagick fonts-dejavu-core
+          node mobile/appstore/brand.mjs
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
+        with:
+          name: SecureRelay-App-Store
+          path: store/
+          if-no-files-found: error
