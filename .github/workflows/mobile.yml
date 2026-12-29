@@ -21,6 +21,7 @@ jobs:
         with:
           node-version: 24
       - run: npm ci && mkdir -p mobile/android/build && node mobile/shared/fixture.cjs mobile/android/build/fixture.json
+      - run: bash -n mobile/android/sign-release.sh && python3 mobile/android/test_play_draft.py
       - name: Build Android and test protocol
         run: |
           set -o pipefail
