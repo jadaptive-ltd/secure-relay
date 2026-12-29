@@ -7,7 +7,7 @@ const {tmpdir} = require("node:os");
 const {once} = require("node:events");
 const {Endpoint,generateIdentity} = require("../src/v2/client");
 
-test("Docker v2: Java source to Node recipient via QR", {timeout:60000}, async t=>{
+test("Docker v2: Java source to Node recipient via QR", {timeout:process.env.RELAY_SLOW_TEST ? 150000 : 60000}, async t=>{
   const dir = mkdtempSync(tmpdir()+"/relay2-");
   const docker = (...args)=>execFileSync("docker",args,{encoding:"utf8"}).trim();
   const volume = docker("volume","create");
@@ -63,6 +63,9 @@ test("Docker v2: Java source to Node recipient via QR", {timeout:60000}, async t
   await peer.accept(channel);
   const first = await peer.poll(channel);
   assert.equal(first.prompt,"Restart test service?");
+  if (process.env.RELAY_SLOW_TEST) {
+    await new Promise(resolve=>setTimeout(resolve,65000));
+  }
   await peer.respond(channel,first.id,true);
   send("ok");
   assert.equal(await next(),"input");

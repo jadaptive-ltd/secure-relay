@@ -147,7 +147,7 @@ class Endpoint {
     this.pendingRequest(channel,id);
     check(this.db.prepare("UPDATE messages SET done=1 WHERE id=? AND done=0").run(id).changes === 1);
   }
-  async request(channel,kind,prompt,ttl=60,display) {
+  async request(channel,kind,prompt,ttl=300,display) {
     check(this.me.role === "source" && Number.isInteger(ttl) && ttl>=1 && ttl<=300 && typeof prompt === "string");
     const id = nonce(), exp = Date.now()+ttl*1000;
     this.remember(id,channel,exp,kind);

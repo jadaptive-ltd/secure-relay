@@ -59,7 +59,16 @@ function update(result) {
   const retry = title.textContent !== "Secure interaction";
   current = result;
   title.textContent = result.form.title;
-  present(description, result.form);
+  present(description, result.form, result.reminderScope);
+  const countdown=document.createElement("small");
+  description.append(countdown);
+  const tick=()=>{
+    if(current!==result || !countdown.isConnected) return;
+    const seconds=Math.max(0,Math.ceil((result.expires-Date.now())/1000));
+    countdown.textContent="Expires in "+Math.floor(seconds/60)+"m "+seconds%60+"s";
+    if(seconds) setTimeout(tick,1000);
+  };
+  if(Number.isFinite(result.expires)) tick();
   status.textContent = retry ? "The instance requested another response." : "";
   form.replaceChildren();
   for (const link of result.form.links || []) {

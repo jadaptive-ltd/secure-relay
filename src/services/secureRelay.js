@@ -270,7 +270,10 @@ function createRelay({ origin, authenticate, permits, logger, mobile, workspaceO
       }
       const mobileId = recipient ? random() : null;
       const token = mobileId ? link(mobileId) : random();
-      const expires = clock() + message.ttl * 1000;
+      const limit = clock() + message.ttl * 1000;
+      const expires = message.deadline === undefined ? limit : Math.min(message.deadline,limit);
+      if ((message.deadline !== undefined && !Number.isSafeInteger(message.deadline)) || expires <= clock())
+        return rejectShare("invalid_ttl");
       const share = { client, id: message.id, trace: digest(message.id).slice(0, 16),
         expires, status: "open", form, recipient, version, mobileId };
       if (broker && !await broker.publish(digest(token),share)) return rejectShare("relay_capacity");
@@ -402,7 +405,7 @@ function createRelay({ origin, authenticate, permits, logger, mobile, workspaceO
         const row = await remote(token);
         if (row?.status!=="open") return {status:row?.status ?? "invalid"};
         if (!await permits(row.source)) return {status:"unavailable"};
-        return {status:"open",id:row.id,expires:+row.deadline,form:row.form};
+        return {status:"open",id:row.id,expires:+row.deadline,reminderScope:digest(row.source),form:row.form};
       }
       const share = lookup(token);
       if (state(share) === "open" && !await permits(share.client.instanceId)) {
@@ -410,7 +413,7 @@ function createRelay({ origin, authenticate, permits, logger, mobile, workspaceO
         return { status: "unavailable" };
       }
       const status = state(share);
-      return status === "open" ? { status, id: share.id, expires: share.expires, form: share.form } : { status };
+      return status === "open" ? { status, id: share.id, expires: share.expires, reminderScope:digest(share.client.instanceId), form: share.form } : { status };
     },
     async close() {
       clearInterval(cleanup);

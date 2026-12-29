@@ -211,7 +211,7 @@ public final class RelaySource {
         var encrypted=new JWEObject(new JWEHeader.Builder(JWEAlgorithm.ECDH_ES,EncryptionMethod.A256GCM).build(),
             new Payload(Map.of("prompt",prompt)));
         encrypted.encrypt(new ECDHEncrypter(key(c.recipient.box)));
-        Request r=new Request(c,nonce(),kind,now()+60000);
+        Request r=new Request(c,nonce(),kind,now()+java.time.Duration.ofMinutes(5).toMillis());
         call("request",Map.of("id",r.id,"channel",c.id,"exp",r.expires,"kind",kind.name(),"data",encrypted.serialize()));
         return r;
     }

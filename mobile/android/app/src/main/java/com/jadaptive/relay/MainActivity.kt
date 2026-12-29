@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.*
 import com.journeyapps.barcodescanner.*
 import kotlinx.coroutines.*
 
+private const val inputReminder="SECURITY WARNING: The command can read and disclose your input. Verify the destination and command before continuing. Client-supplied descriptions and links may be misleading."
 private val mint=Color(0xff48deac)
 private val bg=Color(0xff101314)
 private val panel=Color(0xff1c2223)
@@ -309,10 +310,31 @@ class MainActivity:FragmentActivity() {
                 }
                 BoxCard {
                     Label(if(t.kind=="input") "CONFIDENTIAL INPUT" else "APPROVAL")
-                    Text(t.pin.name,fontSize=22.sp,fontWeight=FontWeight.Bold)
-                    Text(t.pin.origin,color=muted)
-                    key(t.id) { t.rows.forEach { PromptDetail(it) } }
-                    Text("Expires in "+maxOf(0,(t.exp-now)/1000)+"s",color=muted)
+                    val originRow=t.rows.firstOrNull()
+                    if(t.pin.origin!=cloud || originRow?.label!="Request from" ||
+                        !originRow.text.endsWith(" via "+t.pin.name)) {
+                        Text(t.pin.name,fontSize=22.sp,fontWeight=FontWeight.Bold)
+                        Text(t.pin.origin,color=muted)
+                    }
+                    key(t.id) {
+                        val settings=getSharedPreferences("relay-reminders",MODE_PRIVATE)
+                        val reminderKey=hash(t.pin.origin+"|"+t.pin.sign)
+                        var hidden by remember { mutableStateOf(settings.getBoolean(reminderKey,false)) }
+                        t.rows.forEach { row ->
+                            if(t.kind=="input" && row.type=="warning-alert" && row.label==null &&
+                                row.text==inputReminder) {
+                                if(!hidden) {
+                                    PromptDetail(row)
+                                    TextButton(onClick={
+                                        settings.edit().putBoolean(reminderKey,true).apply()
+                                        hidden=true
+                                    }) { Text("Don’t show this reminder again",fontSize=12.sp) }
+                                }
+                            } else PromptDetail(row)
+                        }
+                    }
+                    val seconds=maxOf(0L,(t.exp-now+999)/1000)
+                    Text("Expires in ${seconds/60}m ${seconds%60}s",color=muted,fontSize=12.sp)
                     if(t.review=="ci-review") {
                         var rememberRule by remember(t.id) { mutableStateOf(false) }
                         Row(verticalAlignment=Alignment.CenterVertically) {
@@ -475,6 +497,10 @@ class MainActivity:FragmentActivity() {
             if(canConnect) DropdownMenuItem(text={Text("Connect another relay")},
                 leadingIcon={Icon(Icons.Outlined.Add,null)},
                 onClick={menu=false; connect()})
+            val context=androidx.compose.ui.platform.LocalContext.current
+            val reminders=context.getSharedPreferences("relay-reminders",android.content.Context.MODE_PRIVATE)
+            if(reminders.all.isNotEmpty()) DropdownMenuItem(text={Text("Reset security reminders")},
+                onClick={reminders.edit().clear().apply();menu=false})
             RelayPage.entries.forEach { item ->
                 DropdownMenuItem(text={ Text(item.title) }, onClick={
                     menu=false

@@ -28,7 +28,9 @@ const element = (tag, cls, text) => {
   return node;
 };
 
-export function present(root, form) {
+const reminder="SECURITY WARNING: The command can read and disclose your input. Verify the destination and command before continuing. Client-supplied descriptions and links may be misleading.";
+
+export function present(root, form, scope) {
   root.replaceChildren();
   const rows = checkedDisplay(form.display, form.description) || legacy(form.description);
   for (const {type,label,text} of rows) {
@@ -40,6 +42,21 @@ export function present(root, form) {
         {"info-alert":"Information","error-alert":"Error","warning-alert":"Warning"}[type]);
       row.append(element("strong","prompt-alert-title",heading),
         element("div","prompt-value",security ? text.slice(18) : text));
+      if (security && text===reminder && scope) {
+        const key="relay-reminder-v1-"+scope;
+        const toggle=element("button","prompt-toggle","");
+        toggle.type="button";
+        function setHidden(hidden) {
+          row.hidden=hidden;
+          toggle.textContent=hidden ? "Show security reminder" : "Don’t show this reminder again";
+        }
+        try { setHidden(localStorage.getItem(key)==="hide"); } catch { setHidden(false); }
+        toggle.onclick=()=>{
+          setHidden(!row.hidden);
+          try { if(row.hidden) localStorage.setItem(key,"hide"); else localStorage.removeItem(key); } catch {}
+        };
+        root.append(toggle);
+      }
       continue;
     }
     if (label) row.append(element("span","prompt-label",label));

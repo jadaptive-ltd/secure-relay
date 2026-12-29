@@ -35,6 +35,7 @@ struct Home:View {
     @State var copied = false
     @State var offer:Offer?
     @State var rememberRule=false
+    @AppStorage("dismissedRelayReminders") private var dismissedReminders = ""
     @State var prompt:Prompt?
     @State var remove:Pin?
     @State var name = ""
@@ -74,8 +75,13 @@ struct Home:View {
                         HStack {
                             Text("Secure Relay").font(.largeTitle.bold())
                             Spacer()
-                            if !pins.isEmpty && !connecting && offer==nil && prompt==nil {
+                            if prompt != nil, let help=URL(string:"https://jadaptive.com/secure-relay") {
+                                Link("What is this?",destination:help).font(.caption).tint(.secondary).frame(minHeight:44)
+                            } else if !pins.isEmpty && !connecting && offer==nil && prompt==nil {
                                 Menu {
+                                    if !dismissedReminders.isEmpty {
+                                        Button("Reset security reminders") { dismissedReminders="" }
+                                    }
                                     Button { status=""; connecting=true } label: {
                                         Label("Connect another relay",systemImage:"plus")
                                     }
@@ -298,13 +304,24 @@ struct Home:View {
     func response(_ p:Prompt) -> some View {
         card {
             label(p.kind=="input" ? "Confidential input":"Approval")
-            Text(p.pin.name).font(.title2.bold())
-            Text(p.pin.origin).foregroundStyle(.secondary)
-            if let help = URL(string:"https://jadaptive.com/secure-relay") {
-                Link("What is this?",destination:help)
+            if p.pin.origin != Transport.cloud || p.rows.first?.label != "Request from" ||
+                p.rows.first?.text.hasSuffix(" via "+p.pin.name) != true {
+                Text(p.pin.name).font(.title2.bold())
+                Text(p.pin.origin).foregroundStyle(.secondary)
             }
-            ForEach(p.rows.indices,id:\.self) { i in PromptDetail(row:p.rows[i]) }.id(p.id)
-            Text("Expires in \(max(0,(p.exp-now)/1000))s").foregroundStyle(.secondary)
+            let key=(p.pin.origin+"|"+p.pin.sign).digest
+            ForEach(p.rows.indices,id:\.self) { i in
+                let row=p.rows[i]
+                if p.kind=="input" && row.type=="warning-alert" && row.label==nil &&
+                    row.text=="SECURITY WARNING: The command can read and disclose your input. Verify the destination and command before continuing. Client-supplied descriptions and links may be misleading." {
+                    if !dismissedReminders.contains("|"+key+"|") {
+                        PromptDetail(row:row)
+                        Button("Don’t show this reminder again") { dismissedReminders+="|"+key+"|" }.font(.caption)
+                    }
+                } else { PromptDetail(row:row) }
+            }.id(p.id)
+            let seconds=max(0,(p.exp-now+999)/1000)
+            Text("Expires in \(seconds/60)m \(seconds%60)s").font(.caption).foregroundStyle(.secondary)
             if p.review=="ci-review" {
                 Toggle("Set up a permanent approval or block for this operation",isOn:$rememberRule)
                 Text("Choose the scope and confirm separately.").foregroundStyle(.secondary)

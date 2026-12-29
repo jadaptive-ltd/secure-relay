@@ -131,7 +131,22 @@ for (const engine of ["chromium","firefox","webkit"]) {
     await page.getByText(/Interaction complete/).waitFor();
     keys=generate();
     form={...original,challenge:challenge(),publicKey:encode(keys.publicKey)};
-    await visit("two");
+    const generic="SECURITY WARNING: The command can read and disclose your input. Verify the destination and command before continuing. Client-supplied descriptions and links may be misleading.";
+    const rows=[{type:"strong",label:"Request from",text:"Test client via Test node"},
+      {type:"strong",label:"Destination",text:"test@host:22"},
+      {type:"command",label:"Command",text:"example"},
+      {type:"warning-alert",text:generic},{type:"warning-alert",text:"Specific warning"}];
+    form={...form,display:rows,description:rows.map(r=>(r.label?r.label+": ":"")+r.text).join("\n")};
+    await visit("two",300);
+    await page.getByText(/Expires in (5m 0s|4m 5[0-9]s)/).waitFor();
+    await page.getByRole("button",{name:"Don’t show this reminder again"}).click();
+    assert(await page.getByText("Specific warning").isVisible());
+    await page.reload();
+    await page.getByRole("button",{name:"Show security reminder"}).waitFor();
+    assert(await page.getByText("Specific warning").isVisible());
+    assert(await page.getByText(/The command can read/).isHidden());
+    await page.getByRole("button",{name:"Show security reminder"}).click();
+    assert(await page.getByText(/The command can read/).isVisible());
     client.send({...await click("Cancel",{cancel:true}),outcome:"cancelled"});
     await page.getByText(/interaction was cancelled/).waitFor();
     keys = generate();
