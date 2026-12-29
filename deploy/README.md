@@ -25,7 +25,7 @@ docker exec -it relay-maverick-1 maverick --secure-relay-pair-browser
 
 Open the private link on your computer and scan the browser QR with the [Android preview](https://github.com/jadaptive-ltd/secure-relay/actions/runs/52137029592/artifacts/17986504186). Use `--secure-relay-pair` instead for an entirely local QR. Check the origin, signing key and grant, choose a local name and tap **Allow and pair**. Compare the device signing key and confirm on the terminal. The offer expires after two minutes. A trusted public gateway certificate needs no local certificate option.
 
-Keep the phone app open. To trigger a harmless 60-second approval without making an SSH connection, run
+Keep the phone app open. To trigger a harmless five-minute approval without making an SSH connection, run
 
 ```sh
 docker exec relay-maverick-1 maverick --secure-relay-test

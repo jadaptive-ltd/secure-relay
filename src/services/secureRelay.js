@@ -270,10 +270,11 @@ function createRelay({ origin, authenticate, permits, logger, mobile, workspaceO
       }
       const mobileId = recipient ? random() : null;
       const token = mobileId ? link(mobileId) : random();
-      const limit = clock() + message.ttl * 1000;
-      const expires = message.deadline === undefined ? limit : Math.min(message.deadline,limit);
-      if ((message.deadline !== undefined && !Number.isSafeInteger(message.deadline)) || expires <= clock())
+      const issued = clock();
+      const limit = issued + message.ttl * 1000;
+      if (message.deadline !== undefined && (!Number.isSafeInteger(message.deadline) || message.deadline <= issued))
         return rejectShare("invalid_ttl");
+      const expires = Math.min(message.deadline ?? limit, limit);
       const share = { client, id: message.id, trace: digest(message.id).slice(0, 16),
         expires, status: "open", form, recipient, version, mobileId };
       if (broker && !await broker.publish(digest(token),share)) return rejectShare("relay_capacity");

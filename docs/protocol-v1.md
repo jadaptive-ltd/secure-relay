@@ -61,7 +61,7 @@ The encrypted UTF-8 JSON object contains field values by ID, an action ID under 
 {"type":"outcome","id":"request-1","challenge":"<original challenge>","outcome":"complete"}
 ```
 
-Other outcomes are rejected, cancelled and retry. Retry requires a replacement form with a fresh challenge and ephemeral key and retains the original expiry. The source can send `withdraw` with the id before completion. Expiry produces an expired frame. Terminal states discard the form. A disconnected source leaves active requests unavailable.
+An optional share deadline in Unix milliseconds can shorten the TTL. The earlier limit applies. Other outcomes are rejected, cancelled and retry. Retry requires a replacement form with a fresh challenge and ephemeral key and retains the original expiry. The source can send `withdraw` with the id before completion. Expiry produces an expired frame. Terminal states discard the form. A disconnected source leaves active requests unavailable.
 
 ## Bounds
 

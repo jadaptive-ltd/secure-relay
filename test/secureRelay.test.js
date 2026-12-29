@@ -84,8 +84,11 @@ test("relay authenticates the registered instance and routes bounded single-use 
     assert.equal((await node.read()).type,"rejected");
   }
   buttons.form.display=[{type:"info-alert",text:"Synthetic fixture"}];
+  buttons.ttl=300;
+  buttons.deadline=clock+287000;
   node.send(buttons);
   const confirmation = (await node.read()).url.split("/").pop();
+  assert.equal((await relay.view(confirmation)).expires,buttons.deadline);
   assert.deepEqual((await relay.view(confirmation)).form.display,buttons.form.display);
   assert.deepEqual((await relay.view(confirmation)).form.actions, buttons.form.actions);
   assert.deepEqual((await relay.view(confirmation)).form.links, buttons.form.links);
@@ -103,6 +106,9 @@ test("relay authenticates the registered instance and routes bounded single-use 
   assert.equal((await node.read()).type, "rejected");
   for (const [extra,reason] of [
     [{ttl:1},"invalid_ttl"],
+    [{ttl:301},"invalid_ttl"],
+    [{deadline:clock},"invalid_ttl"],
+    [{deadline:"300"},"invalid_ttl"],
     [{profile:"private"},"invalid_routing"],
     [{profile:"prf_"+"a".repeat(64),serviceId:randomUUID()},"recipient_unavailable"]
   ]) {

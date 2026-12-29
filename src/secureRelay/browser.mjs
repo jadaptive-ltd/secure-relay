@@ -60,15 +60,7 @@ function update(result) {
   current = result;
   title.textContent = result.form.title;
   present(description, result.form, result.reminderScope);
-  const countdown=document.createElement("small");
-  description.append(countdown);
-  const tick=()=>{
-    if(current!==result || !countdown.isConnected) return;
-    const seconds=Math.max(0,Math.ceil((result.expires-Date.now())/1000));
-    countdown.textContent="Expires in "+Math.floor(seconds/60)+"m "+seconds%60+"s";
-    if(seconds) setTimeout(tick,1000);
-  };
-  if(Number.isFinite(result.expires)) tick();
+  if (Number.isFinite(result.expires)) showDeadline(result);
   status.textContent = retry ? "The instance requested another response." : "";
   form.replaceChildren();
   for (const link of result.form.links || []) {
@@ -107,7 +99,7 @@ function update(result) {
     { id: "submit", label: "Submit", type: "primary" }, { id: "cancel", label: "Cancel", type: "danger" }
   ];
   const review = available.length === 2 && available[0].id === "ci_allow" && available[1].id === "ci_block";
-  const remember = document.createElement("input");
+  const remember = review ? document.createElement("input") : null;
   if (review) {
     const option = document.createElement("label");
     remember.type = "checkbox";
@@ -133,6 +125,18 @@ function update(result) {
   }
   form.append(actions);
   form.hidden = false;
+}
+
+function showDeadline(result) {
+  const countdown=document.createElement("small");
+  description.append(countdown);
+  const tick=()=>{
+    if(current!==result || !countdown.isConnected) return;
+    const seconds=Math.max(0,Math.ceil((result.expires-Date.now())/1000));
+    countdown.textContent="Expires in "+Math.floor(seconds/60)+"m "+seconds%60+"s";
+    if(seconds) setTimeout(tick,1000);
+  };
+  tick();
 }
 
 function schedule(result, delay) {
