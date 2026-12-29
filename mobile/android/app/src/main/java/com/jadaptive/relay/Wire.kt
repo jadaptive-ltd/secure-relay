@@ -77,7 +77,7 @@ class Offer(qr:String, now:Long=System.currentTimeMillis()) {
         return b64(mac.doFinal(listOf("sr2",digest,"recipient",sign,box,id).joinToString("\n").toByteArray()))
     }
 }
-class Task(val pin:Pin,val id:String,val kind:String,val prompt:String,val exp:Long,val rows:List<Detail> = details(prompt))
+class Task(val pin:Pin,val id:String,val kind:String,val prompt:String,val exp:Long,val rows:List<Detail> = details(prompt),val review:String?=null)
 class Client(val pin:Pin,val signing:KeyPair,val encryption:KeyPair) {
     val sign=b64(signing.public.encoded)
     val box=b64(encryption.public.encoded)
@@ -112,11 +112,16 @@ class Client(val pin:Pin,val signing:KeyPair,val encryption:KeyPair) {
         j.decrypt(ECDHDecrypter(encryption.private,emptySet(),Curve.P_256))
         val body=Json(j.payload.toString())
         val prompt=body.getString("prompt")
-        return Task(pin,p.getString("id"),kind,prompt,p.getLong("exp"),details(prompt,body))
+        return Task(pin,p.getString("id"),kind,prompt,p.getLong("exp"),details(prompt,body),
+            body.optString("review").takeIf { kind=="approval" && it in setOf("ci-review","ci-allow","ci-block") })
     }
     fun answer(t:Task,value:Any?,now:Long=System.currentTimeMillis()):String {
         require(t.pin==pin && t.exp>now &&
-            (value==null || if(t.kind=="input") value is String else value is Boolean))
+            (value==null || when(t.review) {
+                "ci-review" -> value is String && value in setOf("allow","block","allow_save","block_save")
+                "ci-allow","ci-block" -> value is String && value in setOf("once","global","node","ssh_account")
+                else -> if(t.kind=="input") value is String else value is Boolean
+            }))
         val j=JWEObject(JWEHeader.Builder(JWEAlgorithm.ECDH_ES,EncryptionMethod.A256GCM).build(),
             Payload(Json().put("value",value?:Json.NULL).toString()))
         j.encrypt(ECDHEncrypter(ec(pin.box)))

@@ -34,6 +34,7 @@ struct Home:View {
     @State var workspace:Pin?
     @State var copied = false
     @State var offer:Offer?
+    @State var rememberRule=false
     @State var prompt:Prompt?
     @State var remove:Pin?
     @State var name = ""
@@ -304,12 +305,29 @@ struct Home:View {
             }
             ForEach(p.rows.indices,id:\.self) { i in PromptDetail(row:p.rows[i]) }.id(p.id)
             Text("Expires in \(max(0,(p.exp-now)/1000))s").foregroundStyle(.secondary)
+            if p.review=="ci-review" {
+                Toggle("Set up a permanent approval or block for this operation",isOn:$rememberRule)
+                Text("Choose the scope and confirm separately.").foregroundStyle(.secondary)
+                primary("Approve once","lock.fill") {
+                    Task { await answer(p,positive:true,choice:rememberRule ? "allow_save":"allow") }
+                }
+                Button("Block once",role:.destructive) {
+                    Task { await answer(p,positive:rememberRule,choice:rememberRule ? "block_save":"block") }
+                }.disabled(busy)
+            } else if let review=p.review {
+                let verb=review=="ci-allow" ? "Approve":"Block"
+                primary(verb+" for this SSH account","lock.fill") { Task {await answer(p,positive:true,choice:"ssh_account")} }
+                primary(verb+" on this node","lock.fill") { Task {await answer(p,positive:true,choice:"node")} }
+                primary(verb+" globally in this workspace","lock.fill") { Task {await answer(p,positive:true,choice:"global")} }
+                Button("Skip saving this rule") { Task {await answer(p,positive:false,choice:"once")} }.disabled(busy)
+            } else {
             if p.kind=="input" { SecureField("Private response",text:$secret).textFieldStyle(.roundedBorder) }
             primary(p.kind=="input" ? "Send securely":"Approve","lock.fill") { Task { await answer(p,positive:true) } }
                 .disabled(p.kind=="input" && (secret.isEmpty || secret.count>512))
             Button(p.kind=="input" ? "Cancel input":"Deny",role:.destructive) {
                 Task { await answer(p,positive:false) }
             }.disabled(busy)
+            }
         }
     }
     func card<Content:View>(@ViewBuilder content:()->Content) -> some View {
@@ -395,7 +413,7 @@ struct Home:View {
                     guard owner(p) != nil,foreground,!connecting && !scanning,!busy,offer==nil,prompt==nil,Vault.available(t) else {continue}
                     if let linked, (linked != t.id || owner(p)?.grant != "workspace") { continue }
                     linked=nil
-                    status=""; prompt=t
+                    status=""; rememberRule=false; prompt=t
                 }
             } catch {
                 if let root=owner(p),root.grant=="workspace" {
@@ -409,7 +427,7 @@ struct Home:View {
         }
         states=checked
     }
-    func answer(_ p:Prompt,positive:Bool) async {
+    func answer(_ p:Prompt,positive:Bool,choice:String?=nil) async {
         guard !busy else{return}
         busy=true;status=""
         defer { busy=false; secret="" }
@@ -423,6 +441,7 @@ struct Home:View {
         do {
             let c=try client(p.pin)
             var value:Any=positive
+            if let choice { value=choice }
             if p.kind=="input" { if positive { value=secret } else {value=NSNull()} }
             let packet=try c.answer(p,value:value)
             try require(Vault.available(p,submit:true))

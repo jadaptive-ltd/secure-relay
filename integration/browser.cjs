@@ -114,6 +114,23 @@ for (const engine of ["chromium","firefox","webkit"]) {
     await page.getByText(/Interaction complete/).waitFor();
     keys = generate();
     form = {...form,actions:[],challenge:challenge(),publicKey:encode(keys.publicKey)};
+    const original = form;
+    keys=generate();
+    form={title:"Review one command",description:"Exact command: example",fields:[],
+      actions:[{id:"ci_allow",label:"Approve once"},{id:"ci_block",label:"Block once"}],
+      challenge:challenge(),publicKey:encode(keys.publicKey)};
+    await visit("review");
+    await page.getByRole("checkbox").check();
+    const review=await click("Block once",{action:"ci_block_save"});
+    keys=generate();
+    form={...form,title:"Save a permanent block?",actions:[{id:"node",label:"Block on node"}],
+      challenge:challenge(),publicKey:encode(keys.publicKey)};
+    client.send({...review,outcome:"retry",form});
+    const saved=await click("Block on node",{action:"node"});
+    client.send({...saved,outcome:"complete"});
+    await page.getByText(/Interaction complete/).waitFor();
+    keys=generate();
+    form={...original,challenge:challenge(),publicKey:encode(keys.publicKey)};
     await visit("two");
     client.send({...await click("Cancel",{cancel:true}),outcome:"cancelled"});
     await page.getByText(/interaction was cancelled/).waitFor();

@@ -97,6 +97,18 @@ function update(result) {
   const available = result.form.actions.length ? result.form.actions : [
     { id: "submit", label: "Submit", type: "primary" }, { id: "cancel", label: "Cancel", type: "danger" }
   ];
+  const review = available.length === 2 && available[0].id === "ci_allow" && available[1].id === "ci_block";
+  const remember = document.createElement("input");
+  if (review) {
+    const option = document.createElement("label");
+    remember.type = "checkbox";
+    remember.style.width = "auto";
+    option.append(remember, " Set up a permanent approval or block for this operation");
+    form.append(option);
+    const note = document.createElement("p");
+    note.textContent = "You’ll choose the scope and confirm separately.";
+    form.append(note);
+  }
   for (const action of available) {
     const button = document.createElement("button");
     button.className = "relay-action";
@@ -106,7 +118,7 @@ function update(result) {
     button.addEventListener("click", () => {
       const explicit = result.form.actions.length > 0;
       const cancelled = !explicit && action.id === "cancel";
-      if (cancelled || explicit || form.reportValidity()) submit(action.id, explicit);
+      if (cancelled || explicit || form.reportValidity()) submit(review && remember.checked ? action.id + "_save" : action.id, explicit);
     });
     actions.append(button);
   }

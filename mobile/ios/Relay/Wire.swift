@@ -105,6 +105,7 @@ struct Prompt: Identifiable {
     let pin:Pin
     let id,kind,text:String
     let exp:Int64
+    var review:String? = nil
 }
 
 // RFC 7518 section 4.6.2, direct ECDH-ES, A256GCM, absent apu and apv.
@@ -157,11 +158,17 @@ struct Client {
         let sealed = try AES.GCM.SealedBox(nonce:AES.GCM.Nonce(data:Data(url64:fields[2])),
             ciphertext:Data(url64:fields[3]),tag:Data(url64:fields[4]))
         let body = try AES.GCM.open(sealed,using:key,authenticating:fields[0].bytes).object()
-        return try Prompt(rows:details(body.text("prompt"),body),pin:pin,id:p.text("id"),kind:kind,text:body.text("prompt"),exp:p.expiry())
+        return try Prompt(rows:details(body.text("prompt"),body),pin:pin,id:p.text("id"),kind:kind,text:body.text("prompt"),exp:p.expiry(),review:kind=="approval" ? body["review"] as? String : nil)
     }
     func answer(_ prompt:Prompt,value:Any,now:Int64 = clockMS) throws -> String {
-        try require(prompt.pin == pin && prompt.exp>now &&
-                    (value is NSNull || (prompt.kind == "input" ? value is String : value is Bool)))
+        try require(prompt.pin == pin && prompt.exp>now)
+        if let review = prompt.review, !(value is NSNull) {
+            let options = review=="ci-review" ? ["allow","block","allow_save","block_save"] :
+                ["once","node","global","ssh_account"]
+            try require(["ci-review","ci-allow","ci-block"].contains(review) && options.contains(value as? String ?? ""))
+        } else {
+            try require(value is NSNull || (prompt.kind == "input" ? value is String : value is Bool))
+        }
         let ephemeral = P256.KeyAgreement.PrivateKey()
         let raw = ephemeral.publicKey.x963Representation
         let epk:Object = ["kty":"EC","crv":"P-256","x":raw[1..<33].url64,"y":raw[33...].url64]

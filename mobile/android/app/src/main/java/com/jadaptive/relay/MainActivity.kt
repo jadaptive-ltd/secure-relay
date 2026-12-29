@@ -310,6 +310,28 @@ class MainActivity:FragmentActivity() {
                     }) { Text("What is this?") }
                     key(t.id) { t.rows.forEach { PromptDetail(it) } }
                     Text("Expires in "+maxOf(0,(t.exp-now)/1000)+"s",color=muted)
+                    if(t.review=="ci-review") {
+                        var rememberRule by remember(t.id) { mutableStateOf(false) }
+                        Row(verticalAlignment=Alignment.CenterVertically) {
+                            Checkbox(rememberRule,{rememberRule=it},enabled=!busy)
+                            Text("Set up a permanent approval or block for this operation")
+                        }
+                        Text("Choose the scope and confirm separately.",color=muted)
+                        Button(enabled=!busy,onClick={
+                            val action=if(rememberRule) "allow_save" else "allow"
+                            authenticate { reply(action) }
+                        }) { Text("Approve once") }
+                        TextButton(enabled=!busy,onClick={
+                            if(rememberRule) authenticate { reply("block_save") } else reply("block")
+                        }) { Text("Block once") }
+                    } else if(t.review!=null) {
+                        val verb=if(t.review=="ci-allow") "Approve" else "Block"
+                        for((scope,title) in listOf("ssh_account" to "for this SSH account",
+                                "node" to "on this node","global" to "globally in this workspace")) {
+                            Button(enabled=!busy,onClick={ authenticate { reply(scope) } }) { Text("$verb $title") }
+                        }
+                        TextButton(enabled=!busy,onClick={reply("once")}) { Text("Skip saving this rule") }
+                    } else {
                     if(t.kind=="input")OutlinedTextField(secret,{secret=it.take(512)},singleLine=true,
                         label={Text("Private response")},keyboardOptions=androidx.compose.foundation.text.KeyboardOptions(
                             keyboardType=androidx.compose.ui.text.input.KeyboardType.Password,
@@ -323,6 +345,7 @@ class MainActivity:FragmentActivity() {
                     }
                     TextButton(onClick={reply(if(t.kind=="approval")false else null)}) {
                         Text(if(t.kind=="approval") "Deny" else "Cancel input")
+                    }
                     }
                 }
             } else if(connecting) {

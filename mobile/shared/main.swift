@@ -22,5 +22,13 @@ try require(details("Original",["display":[["type":"strong","text":"Replacement"
 try require(task.text == "Enter the test code" && task.id == id)
 try require((try? client.open(raw,now:now+60001)) == nil)
 try require((try? client.open(raw+"x",now:now)) == nil)
+func reviewTask(_ stage:String) -> Prompt {
+    Prompt(rows:task.rows,pin:task.pin,id:task.id,kind:"approval",text:task.text,exp:task.exp,review:stage)
+}
+_ = try client.answer(reviewTask("ci-review"),value:"allow_save",now:now)
+_ = try client.answer(reviewTask("ci-allow"),value:"ssh_account",now:now)
+_ = try client.answer(reviewTask("ci-block"),value:NSNull(),now:now)
+try require((try? client.answer(reviewTask("ci-review"),value:"global",now:now)) == nil)
+try require((try? client.answer(reviewTask("ci-block"),value:true,now:now)) == nil)
 let response = try client.answer(task,value:"fixture answer",now:now)
 try response.write(toFile:CommandLine.arguments[2],atomically:true,encoding:.utf8)
