@@ -26,7 +26,7 @@ Each origin and channel gets distinct keys. iOS stores CryptoKit private key mat
 
 ## Build and test
 
-[Mobile CI](../.github/workflows/mobile.yml) publishes a debug APK and a simulator application. These are development builds. For a physical iPhone, open `ios/SecureRelay.xcodeproj` in Xcode, select your development team and run on iOS 17+. Android requires API 31+, compile SDK 35, Java 17 and Gradle 8.11.1.
+[Android CI](../.github/workflows/mobile.yml) publishes a debug APK and an unsigned release bundle. [iOS CI](../.github/workflows/ios.yml) publishes a simulator application. These are development builds. For a physical iPhone, open `ios/SecureRelay.xcodeproj` in Xcode, select your development team and run on iOS 17+. Android requires API 31+, compile SDK 35, Java 17 and Gradle 8.11.1.
 
 Run from the repository root with Node 24. The generator writes disposable private keys to a local build directory. Never package or publish the fixture. Regenerate the fixture before each local test run.
 
