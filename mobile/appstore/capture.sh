@@ -15,6 +15,7 @@ cp -R mobile/ios "$tmp/ios"
 swift="$tmp/ios/Relay/App.swift"
 # In the copy only, replace link handlers and polling with deterministic state.
 perl -0777 -i -pe 's/        \.onOpenURL .*?(?=        \.sheet\(isPresented:\$scanning)/        .onAppear { showStoreScene() }\n/s or die "Review Home lifecycle anchors"' "$swift"
+sed -i '' 's/"preview":false/"preview":ProcessInfo.processInfo.environment["RELAY_SCENE"] == "04-rule"/' "$swift"
 echo >> "$swift"
 cat mobile/appstore/Scenes.swift.inc >> "$swift"
 id=com.jadaptive.relay.storepreview

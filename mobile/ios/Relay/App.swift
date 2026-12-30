@@ -34,7 +34,6 @@ struct Home:View {
     @State var workspace:Pin?
     @State var copied = false
     @State var offer:Offer?
-    @State var rememberRule=false
     @AppStorage("dismissedRelayReminders") private var dismissedReminders = ""
     @State var prompt:Prompt?
     @State var remove:Pin?
@@ -303,7 +302,7 @@ struct Home:View {
     }
     func response(_ p:Prompt) -> some View {
         card {
-            label(p.kind=="input" ? "Confidential input":"Approval")
+            label(p.wizard != nil && p.kind=="input" ? "Secure form" : p.kind=="input" ? "Confidential input":"Approval")
             if p.pin.origin != Transport.cloud || p.rows.first?.label != "Request from" ||
                 p.rows.first?.text.hasSuffix(" via "+p.pin.name) != true {
                 Text(p.pin.name).font(.title2.bold())
@@ -322,21 +321,11 @@ struct Home:View {
             }.id(p.id)
             let seconds=max(0,(p.exp-now+999)/1000)
             Text("Expires in \(seconds/60)m \(seconds%60)s").font(.caption).foregroundStyle(.secondary)
-            if p.review=="ci-review" {
-                Toggle("Set up a permanent approval or block for this operation",isOn:$rememberRule)
-                Text("Choose the scope and confirm separately.").foregroundStyle(.secondary)
-                primary("Approve once","lock.fill") {
-                    Task { await answer(p,positive:true,choice:rememberRule ? "allow_save":"allow") }
-                }
-                Button("Block once",role:.destructive) {
-                    Task { await answer(p,positive:rememberRule,choice:rememberRule ? "block_save":"block") }
-                }.disabled(busy)
-            } else if let review=p.review {
-                let verb=review=="ci-allow" ? "Approve":"Block"
-                primary(verb+" for this SSH account","lock.fill") { Task {await answer(p,positive:true,choice:"ssh_account")} }
-                primary(verb+" on this node","lock.fill") { Task {await answer(p,positive:true,choice:"node")} }
-                primary(verb+" globally in this workspace","lock.fill") { Task {await answer(p,positive:true,choice:"global")} }
-                Button("Skip saving this rule") { Task {await answer(p,positive:false,choice:"once")} }.disabled(busy)
+            if let wizard=p.wizard {
+                WizardView(schema:wizard) { value in
+                    Task { await answer(p,positive:!(value is NSNull) && (value as? String) != "block",choice:value) }
+                }.id(p.id).disabled(busy)
+                Button("Cancel request") { Task { await answer(p,positive:false,choice:NSNull()) } }.disabled(busy)
             } else {
             if p.kind=="input" { SecureField("Private response",text:$secret).textFieldStyle(.roundedBorder) }
             primary(p.kind=="input" ? "Send securely":"Approve","lock.fill") { Task { await answer(p,positive:true) } }
@@ -430,7 +419,7 @@ struct Home:View {
                     guard owner(p) != nil,foreground,!connecting && !scanning,!busy,offer==nil,prompt==nil,Vault.available(t) else {continue}
                     if let linked, (linked != t.id || owner(p)?.grant != "workspace") { continue }
                     linked=nil
-                    status=""; rememberRule=false; prompt=t
+                    status=""; prompt=t
                 }
             } catch {
                 if let root=owner(p),root.grant=="workspace" {
@@ -444,7 +433,7 @@ struct Home:View {
         }
         states=checked
     }
-    func answer(_ p:Prompt,positive:Bool,choice:String?=nil) async {
+    func answer(_ p:Prompt,positive:Bool,choice:Any?=nil) async {
         guard !busy else{return}
         busy=true;status=""
         defer { busy=false; secret="" }
@@ -459,7 +448,7 @@ struct Home:View {
             let c=try client(p.pin)
             var value:Any=positive
             if let choice { value=choice }
-            if p.kind=="input" { if positive { value=secret } else {value=NSNull()} }
+            if p.kind=="input" && p.wizard==nil { if positive { value=secret } else {value=NSNull()} }
             let packet=try c.answer(p,value:value)
             try require(Vault.available(p,submit:true))
             secret=""
@@ -518,5 +507,57 @@ private struct PromptDetail:View {
                 }
             }
         }
+    }
+}
+
+import WebKit
+
+private struct WizardView: View {
+    let schema:Object
+    let finish:(Any)->Void
+    @State private var height:CGFloat=120
+    var body:some View {
+        WizardPage(schema:schema,height:$height,finish:finish).frame(height:height)
+    }
+}
+
+private struct WizardPage:UIViewRepresentable {
+    let schema:Object
+    @Binding var height:CGFloat
+    let finish:(Any)->Void
+    class Handler:NSObject,WKScriptMessageHandler,WKNavigationDelegate {
+        var owner:WizardPage
+        init(_ owner:WizardPage){ self.owner=owner }
+        func userContentController(_ controller:WKUserContentController,didReceive message:WKScriptMessage) {
+            guard message.frameInfo.isMainFrame, let raw=message.body as? String,
+                  let data=raw.data(using:.utf8), let event=try? JSONSerialization.jsonObject(with:data) as? Object else{return}
+            if let h=event["height"] as? Double {owner.height=CGFloat(max(40,min(h,100000)))}
+            if let result=event["result"] {owner.finish(result)}
+        }
+        func webView(_ webView:WKWebView,decidePolicyFor navigationAction:WKNavigationAction,
+                     decisionHandler:@escaping (WKNavigationActionPolicy)->Void) {
+            decisionHandler(navigationAction.request.url?.absoluteString=="about:blank" ? .allow : .cancel)
+        }
+    }
+    func makeCoordinator()->Handler { Handler(self) }
+    func makeUIView(context:Context)->WKWebView {
+        let config=WKWebViewConfiguration()
+        config.websiteDataStore = .nonPersistent()
+        config.userContentController.add(context.coordinator,name:"relay")
+        let view=WKWebView(frame:.zero,configuration:config)
+        view.navigationDelegate=context.coordinator
+        view.isOpaque=false
+        view.scrollView.isScrollEnabled=false
+        if let url=Bundle.main.url(forResource:"RelayForm",withExtension:"html"),
+           let page=try? String(contentsOf:url,encoding:.utf8),
+           let data=try? JSONSerialization.data(withJSONObject:["wizard":schema,"preview":false] as Object) {
+            view.loadHTMLString(page.replacingOccurrences(of:"__RELAY_CONFIG__",with:data.base64EncodedString()),baseURL:nil)
+        }
+        return view
+    }
+    func updateUIView(_ view:WKWebView,context:Context) {context.coordinator.owner=self}
+    static func dismantleUIView(_ view:WKWebView,coordinator:Handler) {
+        view.configuration.userContentController.removeScriptMessageHandler(forName:"relay")
+        view.stopLoading()
     }
 }

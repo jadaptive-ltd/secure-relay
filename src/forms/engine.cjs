@@ -198,7 +198,10 @@ function session(schema){
       const scope=values[id+'_scope']
       return {result:scope?id+'_'+scope:id}
     }
-    return {result:{action:id,values}}
+    const result={action:id,values}
+    if(new TextEncoder().encode(JSON.stringify(result)).length>6000)
+      return {error:'Response too large. Shorten your answers.'}
+    return {result}
   }
   sync()
   return {current,matches,active,change,act,data,fields}

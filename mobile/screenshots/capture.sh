@@ -26,10 +26,10 @@ declare -A expected=(
 )
 for scene in 01-command 02-input 03-host 04-rule 05-workspace 06-connect; do
   adb shell am start -S -W -n com.jadaptive.relay.preview/com.jadaptive.relay.MainActivity --es scene "$scene"
-  sleep 2
+  sleep 4
   adb shell uiautomator dump /sdcard/screen.xml
   adb exec-out cat /sdcard/screen.xml > "$project/ui.xml"
   grep -q 'text="Secure Relay"' "$project/ui.xml" || { adb logcat -d -s AndroidRuntime:E | tail -30; exit 1; }
-  grep -Fq "${expected[$scene]}" "$project/ui.xml" || { echo "Missing content for $scene"; exit 1; }
+  grep -Fq "${expected[$scene]}" "$project/ui.xml" || { echo "Missing content for $scene"; cat "$project/ui.xml"; exit 1; }
   adb exec-out screencap -p > "store/originals/$scene.png"
 done

@@ -105,7 +105,7 @@ struct Prompt: Identifiable {
     let pin:Pin
     let id,kind,text:String
     let exp:Int64
-    var review:String? = nil
+    var wizard:Object? = nil
 }
 
 // RFC 7518 section 4.6.2, direct ECDH-ES, A256GCM, absent apu and apv.
@@ -158,14 +158,25 @@ struct Client {
         let sealed = try AES.GCM.SealedBox(nonce:AES.GCM.Nonce(data:Data(url64:fields[2])),
             ciphertext:Data(url64:fields[3]),tag:Data(url64:fields[4]))
         let body = try AES.GCM.open(sealed,using:key,authenticating:fields[0].bytes).object()
-        return try Prompt(rows:details(body.text("prompt"),body),pin:pin,id:p.text("id"),kind:kind,text:body.text("prompt"),exp:p.expiry(),review:kind=="approval" ? body["review"] as? String : nil)
+        let wizard=body["wizard"] as? Object
+        try require(body["review"] == nil && (body["wizard"] == nil || wizard != nil))
+        if let wizard {
+            try require(wizard["schema"] as? String == "secure-relay/form/1")
+            try require(kind=="approval" ? (wizard.count==2 && wizard["preset"] as? String=="command-review") :
+                (kind=="input" && wizard["preset"]==nil && wizard["pages"] is [Object]))
+        }
+        return try Prompt(rows:details(body.text("prompt"),body),pin:pin,id:p.text("id"),kind:kind,text:body.text("prompt"),exp:p.expiry(),wizard:wizard)
     }
     func answer(_ prompt:Prompt,value:Any,now:Int64 = clockMS) throws -> String {
         try require(prompt.pin == pin && prompt.exp>now)
-        if let review = prompt.review, !(value is NSNull) {
-            let options = review=="ci-review" ? ["allow","block","allow_save","block_save"] :
-                ["once","node","global","ssh_account"]
-            try require(["ci-review","ci-allow","ci-block"].contains(review) && options.contains(value as? String ?? ""))
+        if let wizard = prompt.wizard, !(value is NSNull) {
+            if wizard["preset"] != nil {
+                let options = ["allow","block","allow_global","block_global","allow_node","block_node","allow_ssh_account","block_ssh_account"]
+                try require(options.contains(value as? String ?? ""))
+            } else {
+                let result=value as? Object
+                try require(result?.count==2 && result?["action"] is String && result?["values"] is [String:String])
+            }
         } else {
             try require(value is NSNull || (prompt.kind == "input" ? value is String : value is Bool))
         }

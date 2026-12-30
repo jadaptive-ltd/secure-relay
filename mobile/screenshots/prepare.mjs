@@ -40,7 +40,9 @@ patch(dir+'MainActivity.kt',[
 `]
 ])
 patch(dir+'RelayWizard.kt',[
-  ['put("preview",false)','put("preview",task.id=="04-rule")']
+  ['put("preview",false)','put("preview",task.id=="04-rule")'],
+  ['if(event.has("height"))height=',`if(event.has("height"))evaluateJavascript("document.getElementById('form').innerText") { text -> contentDescription=text }
+                        if(event.has("height"))height=`]
 ])
 patch(dir+'PushSettings.kt',[
   ['if(FirebaseApp.getApps(this).isEmpty()) return','// Offline preview'],
