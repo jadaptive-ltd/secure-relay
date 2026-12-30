@@ -43,9 +43,9 @@ The signed outer JWS authenticates routing fields and the complete compact JWE i
 
 | Operation | Sender | Fields and semantics |
 | --- | --- | --- |
-| request | source | channel, kind (approval or input), data encrypting a JSON object with string prompt. The id identifies this interaction. |
+| request | source | channel, kind (approval or input), data encrypting a JSON object with string prompt and optional [wizard](forms-v1.md). The id identifies this interaction. |
 | poll | recipient | channel. Returns the first live unanswered request. Keep one interaction active per channel for predictable ordering. |
-| respond | recipient | channel, request (original id), original exp and data encrypting a JSON object with value. Boolean for approval, string for input, null for cancellation. |
+| respond | recipient | channel, request (original id), original exp and data encrypting a JSON object with value. Use the [wizard response](forms-v1.md) for forms, otherwise boolean for approval or string for input. Null cancels either. |
 | result | source | channel and request. Accept once for a matching outstanding request and exact expiry. |
 | cancel | source | channel and request. Withdraw before a response arrives. Discard the local request immediately. |
 | revoke | either | channel. Invalidate the pin locally and revoke the relay grant. Remove stored channel references too. |

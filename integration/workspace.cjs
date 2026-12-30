@@ -28,7 +28,7 @@ test("managed Java source and recipient on different relays",{timeout:45000},asy
     "-storepass","changeit"],{stdio:"ignore"});
   const cp=readFileSync("sdk-java/target/cp","utf8").trim();
   const source="sdk-java/src/main/java/com/jadaptive/relay/RelaySource.java";
-  execFileSync("javac",["-cp",cp,"-d",dir,source,"integration/WorkspaceInterop.java"]);
+  execFileSync("javac",["-cp",cp,"-d",dir,source,source.replace("RelaySource.java","RelayForms.java"),"integration/WorkspaceInterop.java"]);
   const child=spawn("java",["-Djavax.net.ssl.trustStore="+dir+"/test.p12","-Djavax.net.ssl.trustStorePassword=changeit",
     "-cp",dir+":"+cp,"WorkspaceInterop",control,phone.me.sign,phone.me.box],{stdio:["pipe","pipe","inherit"]});
   t.after(()=>child.kill());

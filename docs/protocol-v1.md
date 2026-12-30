@@ -28,6 +28,8 @@ POST JSON under `/api/v1/secure-relay/` on the control origin. Keep the exact ca
 
 ## Share a form
 
+For a conditional form or command review, use the [wizard extension](forms-v1.md). Its response shape replaces the flat field mapping below.
+
 Send UTF-8 JSON text frames. The placeholders below must be replaced with new values per interaction.
 
 ```json

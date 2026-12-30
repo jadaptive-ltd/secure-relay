@@ -6,6 +6,8 @@ A self-hosted service for approvals and confidential input. No Jadaptive account
 
 ## Documentation
 
+- [Form and wizard specification](docs/forms-v1.md) covers conditional pages, validation, command review and SDK examples. Try the [certificate wizard](examples/certificate.json).
+
 - [Identity and storage](docs/providers.md) covers single-user operation and the MongoDB preview for clustered v2 relays.
 
 - [Jadaptive Secure Relay for iOS and Android](mobile/README.md) covers native builds, pairing, device recovery and test coverage.
@@ -22,7 +24,7 @@ The Secure Relay server and applications, including the browser app, use the [GN
 
 The reusable SDK code uses the [Apache License 2.0](LICENSES/Apache-2.0.txt) (`Apache-2.0`). In this checkout that covers the [reference client](src/secureRelay/client.mjs) and [shared encryption module](src/secureRelay/crypto.mjs).
 
-Future native apps will use GPL version 3 only. The [Java SDK](sdk-java/), [Maverick example](examples/maverick/), [paired client](src/v2/client.js) and [v2 wire helpers](src/v2/wire.js) use Apache 2.0. Third-party components retain their respective licences.
+The [form engine](src/forms/engine.cjs) uses Apache 2.0. The [Java SDK](sdk-java/), [Maverick example](examples/maverick/), [paired client](src/v2/client.js) and [v2 wire helpers](src/v2/wire.js) use Apache 2.0. Third-party components retain their respective licences.
 
 ## Run locally
 
