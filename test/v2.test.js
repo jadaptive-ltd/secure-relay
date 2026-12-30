@@ -53,6 +53,18 @@ test("source lockdown, consent, single winner, independent pins and revocation",
   assert.deepEqual(await peer.poll(channel),{id:next,kind:"approval",prompt,display});
   await peer.respond(channel,next,true);
   assert.deepEqual(await a.result(channel,next),{value:true});
+  const schema="secure-relay/form/1";
+  for(const [wizard,value] of [
+    [{schema,preset:"command-review"},"block_node"],
+    [{schema,pages:[{id:"subject",title:"Subject",fields:[{type:"text",id:"cn",label:"Name"}],
+      actions:[{type:"submit",id:"finish",label:"Finish"}]}]},{action:"finish",values:{cn:"example.org"}}]
+  ]) {
+    const request=await a.form(channel,prompt,wizard,60,display);
+    assert.deepEqual((await peer.poll(channel)).wizard,wizard);
+    await assert.rejects(peer.respond(channel,request,true));
+    await peer.respond(channel,request,value);
+    assert.deepEqual(await a.result(channel,request),{value});
+  }
   const pending = await a.request(channel,"approval","Allow?");
   await peer.revoke(channel);
   await assert.rejects(a.result(channel,pending));

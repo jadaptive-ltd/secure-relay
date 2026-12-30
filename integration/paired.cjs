@@ -73,6 +73,17 @@ test("Docker v2: Java source to Node recipient via QR", {timeout:process.env.REL
   assert.equal(second.kind,"input");
   await peer.respond(channel,second.id,"synthetic");
   send("ok");
+  assert.equal(await next(),"review");
+  const review=await peer.poll(channel);
+  assert.equal(review.wizard.preset,"command-review");
+  await peer.respond(channel,review.id,"block_node");
+  send("ok");
+  assert.equal(await next(),"form");
+  const form=await peer.poll(channel);
+  const state=require("../src/forms/engine.cjs").session(form.wizard);
+  state.change("name","sample");
+  await peer.respond(channel,form.id,state.act("finish").result);
+  send("ok");
   assert.equal(await next(),"cancelled");
   assert.equal(await peer.poll(channel),null);
   send("ok");

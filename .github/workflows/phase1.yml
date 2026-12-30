@@ -19,6 +19,7 @@ jobs:
           distribution: temurin
           java-version: '25'
       - run: npm ci
+      - run: node src/forms/bundle.cjs --check
       - run: npm test
       - run: npx playwright install --with-deps --only-shell chromium firefox webkit
       - run: npm run integration

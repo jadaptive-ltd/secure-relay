@@ -12,8 +12,7 @@
             Task(demoNode,scene,kind,"",System.currentTimeMillis()+300000,details,wizard)
         when(scene) {
             "01-command","04-rule" -> task=request("approval",rows+listOf(
-                Detail("command","sudo systemctl restart nginx","Command"),
-                Detail("warning-alert","Restarting the web server may briefly interrupt traffic.","Service restart")
+                Detail("command","sudo systemctl restart nginx","Command")
             ),command)
             "02-input" -> {
                 task=request("input",rows+listOf(

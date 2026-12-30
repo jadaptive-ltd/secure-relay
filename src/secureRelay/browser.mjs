@@ -86,6 +86,14 @@ function update(result) {
       else if(typeof result==="string") submit(result,true);
       else submit(result.action,true,result.values);
     });
+    if(result.form.wizard.preset){
+      const cancel=document.createElement("button");
+      cancel.type="button";
+      cancel.className="relay-action";
+      cancel.textContent="Cancel request";
+      cancel.addEventListener("click",()=>submit("cancel"));
+      form.append(cancel);
+    }
     form.hidden=false;
     return;
   }

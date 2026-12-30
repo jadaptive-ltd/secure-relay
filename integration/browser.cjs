@@ -133,6 +133,19 @@ for (const engine of ["chromium","firefox","webkit"]) {
     await page.getByText(/Interaction complete/).waitFor();
     keys=generate();
     form={...original,challenge:challenge(),publicKey:encode(keys.publicKey)};
+    const {wizardForm}=await import("../src/secureRelay/client.mjs");
+    form={...form,...wizardForm(require("../examples/certificate.json"))};
+    await visit("certificate");
+    await page.getByLabel("Common name").fill("example.org");
+    await page.getByLabel("Add an alternative name").check();
+    await page.getByRole("button",{name:"Next"}).click();
+    await page.getByLabel("Alternative name").fill("www.example.org");
+    await page.getByRole("button",{name:"Next"}).click();
+    const finish=await click("Finish",{action:"finish",values:{cn:"example.org",san:"www.example.org"}});
+    client.send({...finish,outcome:"complete"});
+    await page.getByText(/Interaction complete/).waitFor();
+    keys=generate();
+    form={...original,challenge:challenge(),publicKey:encode(keys.publicKey)};
     const generic="SECURITY WARNING: The command can read and disclose your input. Verify the destination and command before continuing. Client-supplied descriptions and links may be misleading.";
     const rows=[{type:"strong",label:"Request from",text:"Test client via Test node"},
       {type:"strong",label:"Destination",text:"test@host:22"},

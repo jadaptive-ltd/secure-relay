@@ -56,9 +56,11 @@ public final class RelaySource {
         private final Channel channel;
         private final String id;
         private final Grant kind;
+        private final boolean form;
         private final long expires;
         private boolean done;
-        private Request(Channel channel,String id,Grant kind,long expires) {
+        private Request(Channel channel,String id,Grant kind,long expires,boolean form) {
+            this.form=form;
             this.channel=channel; this.id=id; this.kind=kind; this.expires=expires;
         }
     }
@@ -67,6 +69,8 @@ public final class RelaySource {
         private Answer(Object value) { this.value=value; }
         public boolean cancelled() { return value == null; }
         public boolean approved() { return Boolean.TRUE.equals(value); }
+        public Map<?,?> form() { return RelayForms.response(value); }
+        public String decision() { return RelayForms.decision(value); }
         public String input() { return (String)value; }
     }
 
@@ -205,18 +209,25 @@ public final class RelaySource {
     private void check(Channel c) {
         require(me.equals(c.owner) && origin.equals(c.origin) && !revoked.contains(c.id));
     }
-    private synchronized Request request(Channel c,Grant kind,String prompt) throws Exception {
+    public Request form(Channel c,String prompt,Map<String,?> wizard) throws Exception {
+        require(RelayForms.VERSION.equals(wizard.get("schema")));
+        boolean command=RelayForms.commandReview().equals(wizard);
+        require(command || (wizard.size()==2 && wizard.get("pages") instanceof java.util.List<?> pages &&
+                !pages.isEmpty() && pages.size()<=12));
+        return request(c,command?Grant.approval:Grant.input,prompt,wizard);
+    }
+    private synchronized Request request(Channel c,Grant kind,String prompt,Map<String,?> wizard) throws Exception {
         check(c);
         require(c.grant==Grant.both || c.grant==kind);
         var encrypted=new JWEObject(new JWEHeader.Builder(JWEAlgorithm.ECDH_ES,EncryptionMethod.A256GCM).build(),
-            new Payload(Map.of("prompt",prompt)));
+            new Payload(wizard==null ? Map.of("prompt",prompt) : Map.of("prompt",prompt,"wizard",wizard)));
         encrypted.encrypt(new ECDHEncrypter(key(c.recipient.box)));
-        Request r=new Request(c,nonce(),kind,now()+java.time.Duration.ofMinutes(5).toMillis());
+        Request r=new Request(c,nonce(),kind,now()+java.time.Duration.ofMinutes(5).toMillis(),wizard!=null);
         call("request",Map.of("id",r.id,"channel",c.id,"exp",r.expires,"kind",kind.name(),"data",encrypted.serialize()));
         return r;
     }
-    public Request approval(Channel c,String prompt) throws Exception { return request(c,Grant.approval,prompt); }
-    public Request input(Channel c,String prompt) throws Exception { return request(c,Grant.input,prompt); }
+    public Request approval(Channel c,String prompt) throws Exception { return request(c,Grant.approval,prompt,null); }
+    public Request input(Channel c,String prompt) throws Exception { return request(c,Grant.input,prompt,null); }
 
     public synchronized Optional<Answer> result(Request r) throws Exception {
         check(r.channel);
@@ -232,8 +243,11 @@ public final class RelaySource {
         jwe.decrypt(new ECDHDecrypter(identity.encryption));
         var body=jwe.getPayload().toJSONObject();
         Object value=body.get("value");
-        require(body.containsKey("value") && (value==null ||
-            (r.kind==Grant.approval ? value instanceof Boolean : value instanceof String)));
+        require(body.containsKey("value"));
+        if (value!=null && r.form) {
+            if (r.kind==Grant.approval) RelayForms.decision(value);
+            else RelayForms.response(value);
+        } else if(value!=null) require(r.kind==Grant.approval ? value instanceof Boolean : value instanceof String);
         r.done=true;
         return Optional.of(new Answer(value));
     }

@@ -36,6 +36,18 @@ public final class Interop {
         System.out.println("input");
         input.readLine();
         expect("synthetic".equals(source.result(secret).orElseThrow().input()));
+        var review = source.form(channel,"Review command",RelayForms.commandReview());
+        System.out.println("review");
+        input.readLine();
+        expect("block_node".equals(source.result(review).orElseThrow().decision()));
+        var schema = RelayForms.wizard(java.util.List.of(java.util.Map.of("id","page","title","Question",
+            "fields",java.util.List.of(java.util.Map.of("type","text","id","name","label","Name")),
+            "actions",java.util.List.of(RelayForms.action("submit","finish","Finish")))));
+        var form = source.form(channel,"Example",schema);
+        System.out.println("form");
+        input.readLine();
+        expect(source.result(form).orElseThrow().form().equals(java.util.Map.of("action","finish",
+            "values",java.util.Map.of("name","sample"))));
         var pending = source.input(channel,"Withdraw this");
         source.cancel(pending);
         System.out.println("cancelled");

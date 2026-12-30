@@ -2,6 +2,12 @@
 import { sign } from "node:crypto";
 import { WebSocket } from "ws";
 
+import Forms from "../forms/engine.cjs";
+export function wizardForm(wizard) {
+  Forms.compile(wizard);
+  return {fields:[],actions:[],wizard};
+}
+
 export class RelayClient {
   constructor(origin, instanceId, keyPair) {
     this.origin = new URL(origin);

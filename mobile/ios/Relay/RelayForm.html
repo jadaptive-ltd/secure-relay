@@ -19,6 +19,8 @@
 .wizard input[type=checkbox],.wizard input[type=radio]{width:20px;height:20px;accent-color:#48deac;flex-shrink:0}
 .wizard .warning,.wizard .problem{color:#ffcc79}
 .wizard .command{font-family:monospace;white-space:pre-wrap}
+.wizard button.back:has(+ button:last-child){width:22%;margin-right:2%;vertical-align:middle}
+.wizard button.back+button:last-child{width:76%;vertical-align:middle}
 </style>
 <body data-config="__RELAY_CONFIG__"><div id="form"></div><script>(() => {
   var __getOwnPropNames = Object.getOwnPropertyNames;
@@ -75,7 +77,7 @@
             title: "Confirm permanent " + noun,
             visibleWhen: when("$decision", "save_" + verb),
             fields: [
-              { type: danger ? "warning" : "note", text: "This will " + (danger ? "block" : "approve") + " this request and automatically " + (danger ? "block" : "approve") + " future requests for this exact command." },
+              { type: danger ? "warning" : "note", text: (danger ? "Block" : "Approve") + " this exact command now and on future requests until the rule is removed." },
               { id, type: "radio", label: "Apply this rule to", validation: { required: true }, options: [
                 { value: "ssh_account", label: "This SSH account" },
                 { value: "node", label: "This MCP Gateway" },

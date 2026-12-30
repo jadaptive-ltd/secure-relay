@@ -39,7 +39,7 @@ for model in iPhone iPad; do
   for scene in 01-command 02-input 03-host 04-rule 05-workspace 06-connect; do
     echo "$model $scene"
     SIMCTL_CHILD_RELAY_SCENE="$scene" xcrun simctl launch --terminate-running-process "$device" "$id"
-    sleep 4
+    if [[ "$scene" == 01-command ]]; then sleep 14; else sleep 6; fi
     xcrun simctl io "$device" screenshot "store/$model/originals/$scene.png"
   done
   xcrun simctl shutdown "$device"

@@ -33,8 +33,7 @@ function review(){
     pages.push({
       id:verb,title:'Confirm permanent '+noun,visibleWhen:when('$decision','save_'+verb),
       fields:[
-        {type:danger?'warning':'note',text:'This will '+(danger?'block':'approve')+
-          ' this request and automatically '+(danger?'block':'approve')+' future requests for this exact command.'},
+        {type:danger?'warning':'note',text:(danger?'Block':'Approve')+' this exact command now and on future requests until the rule is removed.'},
         {id,type:'radio',label:'Apply this rule to',validation:{required:true},options:[
           {value:'ssh_account',label:'This SSH account'},
           {value:'node',label:'This MCP Gateway'},

@@ -13,3 +13,5 @@
 .wizard input[type=checkbox],.wizard input[type=radio]{width:20px;height:20px;accent-color:#48deac;flex-shrink:0}
 .wizard .warning,.wizard .problem{color:#ffcc79}
 .wizard .command{font-family:monospace;white-space:pre-wrap}
+.wizard button.back:has(+ button:last-child){width:22%;margin-right:2%;vertical-align:middle}
+.wizard button.back+button:last-child{width:76%;vertical-align:middle}

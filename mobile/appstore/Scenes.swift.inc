@@ -15,8 +15,7 @@ extension Home {
         }
         switch scene {
         case "01-command","04-rule":
-            prompt=request([Detail("command","sudo systemctl restart nginx","Command"),
-                            Detail("warning-alert","Active connections may close.","Service restart")],
+            prompt=request([Detail("command","sudo systemctl restart nginx","Command")],
                            wizard:["schema":"secure-relay/form/1","preset":"command-review"])
         case "02-input":
             prompt=request([Detail("command","sudo nginx -t","Command"),
