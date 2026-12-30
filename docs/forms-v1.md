@@ -81,6 +81,16 @@ The disclosure never authorises anything. Each permanent path opens a separate c
 
 The source binds a decision to the original pending command and session, checks that both remain valid, records the execution decision and, only for a matching scoped decision, separately requests a persistent rule. A rule applies to the same command within that scope until removed, subject to enforced policy. The two records are separate operations. If the rule request fails, an execution review may already have been recorded. Do not run the command on failure. Never execute on block.
 
+## MCP testing profile
+
+Maverick SSH MCP and Command Bridge Node expose `secure_relay_form`. It needs an active Secure Relay provider and no SSH connection. Pass a non-secret `title` (1–100 characters) plus a `wizard` containing this document, up to 5000 bytes of compact UTF-8 JSON. Use the [certificate example](../examples/certificate.json) as the wizard value.
+
+The caller presents the interactionUrl or pairing instructions and polls `ssh_operation_status` with the returned operationId and pollAfterSeconds. The original caller can withdraw with `ssh_operation_cancel`. A completed operation returns the generic result in `result`.
+
+**The requesting AI receives submitted answers.** Do not ask for secrets. This profile rejects password fields and command review presets. The source validates the returned IDs, values and observable conditions. It cannot reconstruct local switches or action variables that never left the renderer. No field, label or submit ID grants command or policy authority.
+
+The Java form overload accepts an absolute deadline in Unix milliseconds. It can shorten the default five minutes. For a repeatable test against a disposable relay, follow the Maverick SSH MCP instructions in docs/SECURE-RELAY.md.
+
 ## SDK usage and conformance
 
 Use the [Java SDK](../sdk-java/) from this checkout with an established RelaySource and channel.

@@ -210,24 +210,34 @@ public final class RelaySource {
         require(me.equals(c.owner) && origin.equals(c.origin) && !revoked.contains(c.id));
     }
     public Request form(Channel c,String prompt,Map<String,?> wizard) throws Exception {
+        return form(c,prompt,wizard,Long.MAX_VALUE);
+    }
+    /** The caller's absolute UTC deadline (milliseconds) can only shorten the five-minute lifetime. */
+    public Request form(Channel c,String prompt,Map<String,?> wizard,long deadline) throws Exception {
         require(RelayForms.VERSION.equals(wizard.get("schema")));
         boolean command=RelayForms.commandReview().equals(wizard);
         require(command || (wizard.size()==2 && wizard.get("pages") instanceof java.util.List<?> pages &&
                 !pages.isEmpty() && pages.size()<=12));
-        return request(c,command?Grant.approval:Grant.input,prompt,wizard);
+        return request(c,command?Grant.approval:Grant.input,prompt,wizard,deadline);
     }
-    private synchronized Request request(Channel c,Grant kind,String prompt,Map<String,?> wizard) throws Exception {
+    public Request request(Channel c,Grant kind,String prompt,long deadline) throws Exception {
+        require(kind==Grant.input || kind==Grant.approval);
+        return request(c,kind,prompt,null,deadline);
+    }
+    private synchronized Request request(Channel c,Grant kind,String prompt,Map<String,?> wizard,long deadline) throws Exception {
         check(c);
         require(c.grant==Grant.both || c.grant==kind);
         var encrypted=new JWEObject(new JWEHeader.Builder(JWEAlgorithm.ECDH_ES,EncryptionMethod.A256GCM).build(),
             new Payload(wizard==null ? Map.of("prompt",prompt) : Map.of("prompt",prompt,"wizard",wizard)));
         encrypted.encrypt(new ECDHEncrypter(key(c.recipient.box)));
-        Request r=new Request(c,nonce(),kind,now()+java.time.Duration.ofMinutes(5).toMillis(),wizard!=null);
+        long start=now();
+        require(deadline>start);
+        Request r=new Request(c,nonce(),kind,Math.min(deadline,start+Duration.ofMinutes(5).toMillis()),wizard!=null);
         call("request",Map.of("id",r.id,"channel",c.id,"exp",r.expires,"kind",kind.name(),"data",encrypted.serialize()));
         return r;
     }
-    public Request approval(Channel c,String prompt) throws Exception { return request(c,Grant.approval,prompt,null); }
-    public Request input(Channel c,String prompt) throws Exception { return request(c,Grant.input,prompt,null); }
+    public Request approval(Channel c,String prompt) throws Exception { return request(c,Grant.approval,prompt,Long.MAX_VALUE); }
+    public Request input(Channel c,String prompt) throws Exception { return request(c,Grant.input,prompt,Long.MAX_VALUE); }
 
     public synchronized Optional<Answer> result(Request r) throws Exception {
         check(r.channel);

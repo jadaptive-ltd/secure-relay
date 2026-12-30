@@ -7,7 +7,7 @@ const {tmpdir} = require("node:os");
 const {once} = require("node:events");
 const {Endpoint,generateIdentity} = require("../src/v2/client");
 
-test("Docker v2: Java source to Node recipient via QR", {timeout:process.env.RELAY_SLOW_TEST ? 150000 : 60000}, async t=>{
+async function pairedFixture(t,cp,main) {
   const dir = mkdtempSync(tmpdir()+"/relay2-");
   const docker = (...args)=>execFileSync("docker",args,{encoding:"utf8"}).trim();
   const volume = docker("volume","create");
@@ -40,11 +40,8 @@ test("Docker v2: Java source to Node recipient via QR", {timeout:process.env.REL
   const admin = (...args)=>docker("exec",container,"node","src/admin.js",...args);
   admin("policy","source","invitation");
   admin("policy","recipient","pairing");
-  const path = "sdk-java/target/";
-  const cp = [path+"test-classes",path+"secure-relay-client-0.2.0-SNAPSHOT.jar",
-    readFileSync(path+"cp","utf8").trim()].join(":");
   const java = spawn("java",["-Djavax.net.ssl.trustStore="+dir+"/test.p12",
-    "-Djavax.net.ssl.trustStorePassword=changeit","-cp",cp,"com.jadaptive.relay.Interop",origin],
+    "-Djavax.net.ssl.trustStorePassword=changeit","-cp",cp,main,origin,dir],
     {stdio:["pipe","pipe","inherit"]});
   t.after(()=>java.kill());
   const exit = once(java,"exit");
@@ -59,6 +56,14 @@ test("Docker v2: Java source to Node recipient via QR", {timeout:process.env.REL
   t.after(()=>peer.close());
   const channel = await peer.claim(qr,(pin,grant)=>pin.role==="source" && grant==="both");
   send(peer.me.sign);
+  return {next,send,peer,channel,exit};
+}
+
+test("Docker v2: Java source to Node recipient via QR", {timeout:process.env.RELAY_SLOW_TEST ? 150000 : 60000}, async t=>{
+  const path = "sdk-java/target/";
+  const cp = [path+"test-classes",path+"secure-relay-client-0.2.0-SNAPSHOT.jar",
+    readFileSync(path+"cp","utf8").trim()].join(":");
+  const {next,send,peer,channel,exit}=await pairedFixture(t,cp,"com.jadaptive.relay.Interop");
   assert.equal(await next(),"approval");
   await peer.accept(channel);
   const first = await peer.poll(channel);
@@ -91,3 +96,27 @@ test("Docker v2: Java source to Node recipient via QR", {timeout:process.env.REL
   await assert.rejects(peer.poll(channel),/403/);
   assert.equal((await exit)[0],0);
 });
+
+if (process.env.MAVERICK_FORM_CP) test("HTTP MCP to Docker Secure Relay to paired recipient and back",
+    {timeout:60000}, async t=>{
+  const {next,peer,channel,exit}=await pairedFixture(t,process.env.MAVERICK_FORM_CP,"com.jadaptive.mcp.FormLoopback");
+  assert.equal(await next(),"request")
+  await peer.accept(channel)
+  let req
+  for(let i=0;i<50 && !req;i++){
+    await new Promise(resolve=>setTimeout(resolve,250))
+    req=await peer.poll(channel)
+  }
+  assert.equal(req.kind,"input")
+  assert.match(req.prompt,/sent to the AI/)
+  const state=require("../src/forms/engine.cjs").session(req.wizard)
+  state.change("cn","example.org")
+  state.change("extra","true")
+  state.act("next")
+  assert.equal(state.current().id,"alternative")
+  state.change("san","www.example.org")
+  state.act("next")
+  await peer.respond(channel,req.id,state.act("finish").result)
+  assert.equal(await next(),"confirmed")
+  assert.equal((await exit)[0],0)
+})
