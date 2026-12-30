@@ -117,16 +117,18 @@ for (const engine of ["chromium","firefox","webkit"]) {
     const original = form;
     keys=generate();
     form={title:"Review one command",description:"Exact command: example",fields:[],
-      actions:[{id:"ci_allow",label:"Approve once"},{id:"ci_block",label:"Block once"}],
+      wizard:{schema:"secure-relay/form/1",preset:"command-review"},
       challenge:challenge(),publicKey:encode(keys.publicKey)};
     await visit("review");
-    await page.getByRole("checkbox").check();
-    const review=await click("Block once",{action:"ci_block_save"});
-    keys=generate();
-    form={...form,title:"Save a permanent block?",actions:[{id:"node",label:"Block on node"}],
-      challenge:challenge(),publicKey:encode(keys.publicKey)};
-    client.send({...review,outcome:"retry",form});
-    const saved=await click("Block on node",{action:"node"});
+    await page.getByText("Permanent rule options").click();
+    await page.getByRole("button",{name:"Always block"}).click();
+    await page.getByLabel("This MCP Gateway",{exact:true}).check();
+    await page.getByRole("button",{name:"Back"}).click();
+    await page.getByText("Permanent rule options").click();
+    await page.getByRole("button",{name:"Always block"}).click();
+    assert.equal(await page.getByLabel("This MCP Gateway",{exact:true}).isChecked(),false);
+    await page.getByLabel("This MCP Gateway",{exact:true}).check();
+    const saved=await click("Confirm permanent block",{action:"block_node"});
     client.send({...saved,outcome:"complete"});
     await page.getByText(/Interaction complete/).waitFor();
     keys=generate();

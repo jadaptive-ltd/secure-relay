@@ -21,7 +21,7 @@ adb shell am broadcast -a com.android.systemui.demo -e command network -e wifi s
 mkdir -p store/originals
 declare -A expected=(
   [01-command]="Block once" [02-input]="Send securely" [03-host]="Deny"
-  [04-rule]="Skip saving this rule" [05-workspace]="No pending requests"
+  [04-rule]="Confirm permanent approval" [05-workspace]="No pending requests"
   [06-connect]="Scan pairing code"
 )
 for scene in 01-command 02-input 03-host 04-rule 05-workspace 06-connect; do

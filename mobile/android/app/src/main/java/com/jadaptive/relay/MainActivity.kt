@@ -309,7 +309,7 @@ class MainActivity:FragmentActivity() {
                     }
                 }
                 BoxCard {
-                    Label(if(t.kind=="input") "CONFIDENTIAL INPUT" else "APPROVAL")
+                    Label(if(t.wizard!=null) (if(t.kind=="input") "SECURE FORM" else "COMMAND REVIEW") else if(t.kind=="input") "CONFIDENTIAL INPUT" else "APPROVAL")
                     val originRow=t.rows.firstOrNull()
                     if(t.pin.origin!=cloud || originRow?.label!="Request from" ||
                         !originRow.text.endsWith(" via "+t.pin.name)) {
@@ -335,27 +335,16 @@ class MainActivity:FragmentActivity() {
                     }
                     val seconds=maxOf(0L,(t.exp-now+999)/1000)
                     Text("Expires in ${seconds/60}m ${seconds%60}s",color=muted,fontSize=12.sp)
-                    if(t.review=="ci-review") {
-                        var rememberRule by remember(t.id) { mutableStateOf(false) }
-                        Row(verticalAlignment=Alignment.CenterVertically) {
-                            Checkbox(rememberRule,{rememberRule=it},enabled=!busy)
-                            Text("Set up a permanent approval or block for this operation")
+                    if(t.wizard!=null) {
+                        key(t.id) {
+                            RelayWizard(t) { value ->
+                                if(!busy && task===t && active) {
+                                    if(value==null || value=="block")reply(value)
+                                    else authenticate { reply(value) }
+                                }
+                            }
                         }
-                        Text("Choose the scope and confirm separately.",color=muted)
-                        Button(enabled=!busy,onClick={
-                            val action=if(rememberRule) "allow_save" else "allow"
-                            authenticate { reply(action) }
-                        }) { Text("Approve once") }
-                        TextButton(enabled=!busy,onClick={
-                            if(rememberRule) authenticate { reply("block_save") } else reply("block")
-                        }) { Text("Block once") }
-                    } else if(t.review!=null) {
-                        val verb=if(t.review=="ci-allow") "Approve" else "Block"
-                        for((scope,title) in listOf("ssh_account" to "for this SSH account",
-                                "node" to "on this node","global" to "globally in this workspace")) {
-                            Button(enabled=!busy,onClick={ authenticate { reply(scope) } }) { Text("$verb $title") }
-                        }
-                        TextButton(enabled=!busy,onClick={reply("once")}) { Text("Skip saving this rule") }
+                        TextButton(enabled=!busy,onClick={reply(null)}) { Text("Cancel request") }
                     } else {
                     if(t.kind=="input")OutlinedTextField(secret,{secret=it.take(512)},singleLine=true,
                         label={Text("Private response")},keyboardOptions=androidx.compose.foundation.text.KeyboardOptions(

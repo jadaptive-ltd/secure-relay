@@ -25,7 +25,7 @@ function server({control, browser, provider, https, identity, external, sharedHo
   const prefix = "/api/v1/secure-relay/";
   const bundle = readFileSync(__dirname + "/../dist/secure-relay.js");
   const page = readFileSync(__dirname + "/index.html");
-  const css = readFileSync(__dirname + "/style.css");
+  const css = Buffer.concat([readFileSync(__dirname + "/style.css"),readFileSync(__dirname + "/forms/form.css")]);
   app.setErrorHandler((err, req, reply) => reply.code(err.statusCode || 500).send());
   app.setNotFoundHandler((req, reply) => reply.code(404).send());
   app.addHook("onRequest", async (req, reply) => {

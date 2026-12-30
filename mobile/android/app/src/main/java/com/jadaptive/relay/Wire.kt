@@ -77,7 +77,7 @@ class Offer(qr:String, now:Long=System.currentTimeMillis()) {
         return b64(mac.doFinal(listOf("sr2",digest,"recipient",sign,box,id).joinToString("\n").toByteArray()))
     }
 }
-class Task(val pin:Pin,val id:String,val kind:String,val prompt:String,val exp:Long,val rows:List<Detail> = details(prompt),val review:String?=null)
+class Task(val pin:Pin,val id:String,val kind:String,val prompt:String,val exp:Long,val rows:List<Detail> = details(prompt),val wizard:Json?=null)
 class Client(val pin:Pin,val signing:KeyPair,val encryption:KeyPair) {
     val sign=b64(signing.public.encoded)
     val box=b64(encryption.public.encoded)
@@ -112,16 +112,23 @@ class Client(val pin:Pin,val signing:KeyPair,val encryption:KeyPair) {
         j.decrypt(ECDHDecrypter(encryption.private,emptySet(),Curve.P_256))
         val body=Json(j.payload.toString())
         val prompt=body.getString("prompt")
-        return Task(pin,p.getString("id"),kind,prompt,p.getLong("exp"),details(prompt,body),
-            body.optString("review").takeIf { kind=="approval" && it in setOf("ci-review","ci-allow","ci-block") })
+        require(!body.has("review"))
+        val wizard=if(body.has("wizard"))body.getJSONObject("wizard") else null
+        if(wizard!=null) {
+            require(wizard.getString("schema")=="secure-relay/form/1")
+            require(if(kind=="approval") wizard.getString("preset")=="command-review" && wizard.length()==2
+                else !wizard.has("preset") && wizard.has("pages"))
+        }
+        return Task(pin,p.getString("id"),kind,prompt,p.getLong("exp"),details(prompt,body),wizard)
     }
     fun answer(t:Task,value:Any?,now:Long=System.currentTimeMillis()):String {
-        require(t.pin==pin && t.exp>now &&
-            (value==null || when(t.review) {
-                "ci-review" -> value is String && value in setOf("allow","block","allow_save","block_save")
-                "ci-allow","ci-block" -> value is String && value in setOf("once","global","node","ssh_account")
-                else -> if(t.kind=="input") value is String else value is Boolean
-            }))
+        require(t.pin==pin && t.exp>now)
+        if(value!=null)require(when {
+            t.wizard==null -> if(t.kind=="input") value is String else value is Boolean
+            t.kind=="approval" -> value is String && value.matches(Regex("(allow|block)(_(ssh_account|node|global))?"))
+            else -> value is Json && value.length()==2 && value.optJSONObject("values")!=null &&
+                value.optString("action").matches(Regex("[a-z][a-z0-9_-]{0,31}"))
+        })
         val j=JWEObject(JWEHeader.Builder(JWEAlgorithm.ECDH_ES,EncryptionMethod.A256GCM).build(),
             Payload(Json().put("value",value?:Json.NULL).toString()))
         j.encrypt(ECDHEncrypter(ec(pin.box)))

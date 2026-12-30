@@ -7,14 +7,14 @@
         val source = Detail("strong","ChatGPT via Operations","Request from")
         val destination = Detail("text","deploy@web.example.org","Destination")
         val rows = listOf(source,destination)
-        val check = Detail("command","systemctl status nginx","Command")
-        fun request(kind:String, details:List<Detail>, review:String?=null) =
-            Task(demoNode,scene,kind,"",System.currentTimeMillis()+300000,details,review)
+        val command = Json().put("schema","secure-relay/form/1").put("preset","command-review")
+        fun request(kind:String, details:List<Detail>, wizard:Json?=null) =
+            Task(demoNode,scene,kind,"",System.currentTimeMillis()+300000,details,wizard)
         when(scene) {
-            "01-command" -> task=request("approval",rows+listOf(
+            "01-command","04-rule" -> task=request("approval",rows+listOf(
                 Detail("command","sudo systemctl restart nginx","Command"),
                 Detail("warning-alert","Restarting the web server may briefly interrupt traffic.","Service restart")
-            ),"ci-review")
+            ),command)
             "02-input" -> {
                 task=request("input",rows+listOf(
                     Detail("command","sudo nginx -t","Command"),
@@ -26,8 +26,6 @@
                 Detail("info-alert","Compare this fingerprint with a trusted source before connecting.","New SSH host"),
                 Detail("fingerprint","SHA256:Qy4r8Lw1iR6B2aY3rD4vZt8uJc7nPq5hXs0kF9eVmDA","ED25519 host key")
             ))
-            "04-rule" -> task=request("approval",rows+listOf(check,
-                Detail("strong","Where should this approval apply?")),"ci-allow")
             "05-workspace" -> Unit
             "06-connect" -> connecting=true
             else -> error("Unknown scene")

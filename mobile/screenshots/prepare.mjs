@@ -39,6 +39,9 @@ patch(dir+'MainActivity.kt',[
 
 `]
 ])
+patch(dir+'RelayWizard.kt',[
+  ['put("preview",false)','put("preview",task.id=="04-rule")']
+])
 patch(dir+'PushSettings.kt',[
   ['if(FirebaseApp.getApps(this).isEmpty()) return','// Offline preview'],
   ['if(!active) return@LaunchedEffect','return@LaunchedEffect']

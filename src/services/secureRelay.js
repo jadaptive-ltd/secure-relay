@@ -64,7 +64,11 @@ function safeForm(form) {
       links.push({ label: link.label, url: url.href });
     }
   }
-  return { ...(display ? {display} : {}), ...(links.length ? { links } : {}), title: form.title, description: form.description, publicKey: form.publicKey,
+  if (form.wizard!==undefined) {
+    if(fields.length || actions.length) return null;
+    try { require("../forms/engine.cjs").compile(form.wizard); } catch { return null; }
+  }
+  return { ...(form.wizard ? {wizard:form.wizard} : {}), ...(display ? {display} : {}), ...(links.length ? { links } : {}), title: form.title, description: form.description, publicKey: form.publicKey,
     challenge: form.challenge, fields, actions, suite, version: 1 };
 }
 

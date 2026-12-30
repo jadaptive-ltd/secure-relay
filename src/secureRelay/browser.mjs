@@ -1,4 +1,5 @@
 /*! SPDX-License-Identifier: GPL-3.0-only */
+import mount from "../forms/render.cjs";
 import { present } from "./present.mjs";
 import { encrypt } from "./crypto.mjs";
 
@@ -77,6 +78,17 @@ function update(result) {
     row.append(origin, document.createTextNode(" · "), anchor);
     form.append(row);
   }
+  if (result.form.wizard) {
+    const root=document.createElement("div");
+    form.append(root);
+    mount(root,result.form.wizard,result=>{
+      if(result===null) submit("cancel");
+      else if(typeof result==="string") submit(result,true);
+      else submit(result.action,true,result.values);
+    });
+    form.hidden=false;
+    return;
+  }
   for (const field of result.form.fields) {
     const label = document.createElement("label");
     label.className = "relay-field detail-label";
@@ -98,18 +110,6 @@ function update(result) {
   const available = result.form.actions.length ? result.form.actions : [
     { id: "submit", label: "Submit", type: "primary" }, { id: "cancel", label: "Cancel", type: "danger" }
   ];
-  const review = available.length === 2 && available[0].id === "ci_allow" && available[1].id === "ci_block";
-  const remember = review ? document.createElement("input") : null;
-  if (review) {
-    const option = document.createElement("label");
-    remember.type = "checkbox";
-    remember.style.width = "auto";
-    option.append(remember, " Set up a permanent approval or block for this operation");
-    form.append(option);
-    const note = document.createElement("p");
-    note.textContent = "You’ll choose the scope and confirm separately.";
-    form.append(note);
-  }
   for (const action of available) {
     const button = document.createElement("button");
     button.className = "relay-action";
@@ -119,7 +119,7 @@ function update(result) {
     button.addEventListener("click", () => {
       const explicit = result.form.actions.length > 0;
       const cancelled = !explicit && action.id === "cancel";
-      if (cancelled || explicit || form.reportValidity()) submit(review && remember.checked ? action.id + "_save" : action.id, explicit);
+      if (cancelled || explicit || form.reportValidity()) submit(action.id, explicit);
     });
     actions.append(button);
   }
@@ -165,7 +165,7 @@ async function poll() {
   }
 }
 
-async function submit(action = "submit", explicit = false) {
+async function submit(action = "submit", explicit = false, answers) {
   const cancelled = !explicit && action === "cancel";
   if (busy || !current) return;
   busy = true;
@@ -176,6 +176,8 @@ async function submit(action = "submit", explicit = false) {
   const values = Object.create(null);
   if (cancelled) values.cancel = true;
   if (explicit) values.action = action;
+  if (answers) values.values=answers;
+  if(current.form.wizard) form.replaceChildren();
   for (const input of form.querySelectorAll("[data-field]")) {
     if (!cancelled) values[input.dataset.field] = input.value;
     input.value = "";
@@ -193,6 +195,7 @@ async function submit(action = "submit", explicit = false) {
     status.textContent = "Could not confirm delivery. Checking the request…";
     busy = false;
     const previous = current;
+    if(previous.form.wizard) current=null;
     const state = await poll();
     if (previous === current && state === "open") {
       status.textContent = "Response not received. " + (current.form.fields.length ?
@@ -206,7 +209,7 @@ async function submit(action = "submit", explicit = false) {
 }
 form.addEventListener("submit", (event) => {
   event.preventDefault();
-  if (current && !current.form.actions.length && form.reportValidity()) submit();
+  if (current && !current.form.wizard && !current.form.actions.length && form.reportValidity()) submit();
 });
 
 if (window.isSecureContext && globalThis.crypto?.subtle) poll();

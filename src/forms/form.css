@@ -1,0 +1,15 @@
+.wizard{font:inherit;color:inherit;line-height:1.35;overflow-wrap:anywhere}
+.wizard [hidden],.wizard .problem:empty{display:none!important}
+.wizard h3{margin:0 0 8px;font-size:1.1em;color:inherit}
+.wizard .row,.wizard summary{margin:10px 0}
+.wizard summary{color:#58e4b4;cursor:pointer;padding:9px 0}
+.wizard button{width:100%;background:#48deac;color:#101314;border:none;border-radius:16px;min-height:44px;padding:10px 8px;margin:5px 0;font:inherit;font-weight:600;cursor:pointer}
+.wizard button.danger{color:#ffb9b9;background:#522327}
+.wizard button.back{background:#33413f;color:white}
+.wizard button:disabled{opacity:.5}
+.wizard label{display:block;color:inherit}
+.wizard input,.wizard textarea,.wizard select{font:inherit;color:white;background:#101314;border:1px solid #829991;box-sizing:border-box;width:100%;padding:9px;border-radius:8px}
+.wizard .option{display:flex;align-items:center;gap:8px;min-height:44px}
+.wizard input[type=checkbox],.wizard input[type=radio]{width:20px;height:20px;accent-color:#48deac;flex-shrink:0}
+.wizard .warning,.wizard .problem{color:#ffcc79}
+.wizard .command{font-family:monospace;white-space:pre-wrap}
