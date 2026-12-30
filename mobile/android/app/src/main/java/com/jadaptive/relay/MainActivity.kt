@@ -50,7 +50,7 @@ class MainActivity:FragmentActivity() {
             message="Finish the current action, then open the link again."
             return
         }
-        linked=Regex("https://activation[.]jadaptive[.]com/relay/request#([A-Za-z0-9_-]{43})").matchEntire(url)?.groupValues?.get(1) ?: ""
+        linked=Regex("https://activation[.]jadaptive[.]com/relay/request#([A-Za-z0-9_-]{43})(?:[.][A-Za-z0-9_-]{43})?").matchEntire(url)?.groupValues?.get(1) ?: ""
     }
     override fun onNewIntent(input:android.content.Intent) {
         super.onNewIntent(input)
@@ -167,9 +167,11 @@ class MainActivity:FragmentActivity() {
                 for(p in targets) {
                     if(task!=null || !active || offer!=null || connecting) return@launch
                     try {
+                        val selection=linked
+                        if(selection!=null && (selection.isEmpty() || !owners.containsKey(p.channel))) continue
                         val t=withContext(Dispatchers.IO) {
                             val client=vault.client(p)
-                            post(p,client.packet("poll"))?.let{client.open(it)}
+                            post(p,client.packet("poll",Json().apply { selection?.let { put("request",it) } }))?.let{client.open(it)}
                         }
                         if(t!=null && active && !connecting && offer==null && t.exp>System.currentTimeMillis() && vault.available(t)
                             && (linked==null || (owners.containsKey(p.channel) && linked==t.id))) {
@@ -186,6 +188,27 @@ class MainActivity:FragmentActivity() {
                     pins.forEach { states[it.channel]=nextStates[it.channel] ?: LinkState.CONNECTED }
                 }
             } finally { polling=false }
+        }
+        LaunchedEffect(active,task?.id) {
+            val current=task ?: return@LaunchedEffect
+            if(!active) return@LaunchedEffect
+            while(isActive) {
+                delay(4000)
+                if(busy) continue
+                val open=try {
+                    withContext(Dispatchers.IO) {
+                        val client=vault.client(current.pin)
+                        post(current.pin,client.packet("poll",Json().put("request",current.id)))!=null
+                    }
+                } catch(e:CancellationException){throw e}
+                  catch(_:Exception){continue}
+                if(!open && task===current && !busy) {
+                    task=null
+                    secret=""
+                    message="This request was answered or closed elsewhere."
+                    break
+                }
+            }
         }
         LaunchedEffect(active,pins,linked) {
             if(!active)return@LaunchedEffect

@@ -84,3 +84,11 @@ Revocation denies future access checks. Re-enrol with a fresh UUID. SQLite persi
 The relay sees the request form and serves browser code. Use a trusted operator and source. The browser encrypts responses for the source, but a compromised server could replace browser code. This version does not provide independently verified endpoint pairing. Never treat a request link alone as proof of origin.
 
 The server accepts an injected provider with enrol, authenticate, permits and authorize methods. The local implementation uses SQLite. Challenge and ticket lifetimes are 30 seconds each. Requests last 5–300 seconds. The protocol does not forward arbitrary network connections.
+
+### One link for a paired workspace
+
+For hosted requests the source publishes both the authenticated browser share and the encrypted device request. The verified HTTPS app link uses
+`https://activation.jadaptive.com/relay/request#<request>.<capability>`.
+Each component is 43 base64url characters. The app selects the first component using the signed recipient poll with optional `request`. The relay only returns an unanswered request on that channel. The landing page uses the second component to open the authenticated share at the fixed relay origin. Treat the whole URL as sensitive. Neither opening a link nor receiving a notification claims a request.
+
+Only the first complete, validated response accepted by the source for the current challenge counts. Device results are polled, so tap order is not guaranteed. Partial inputs are never combined. A device win sends a `claimed` frame with the original share id and challenge to stop browser input pending the usual outcome or retry. A browser win cancels the device request. Closing a tab does nothing. Explicit cancellation and the original deadline apply to both channels. An unpaired workspace uses the browser share directly.

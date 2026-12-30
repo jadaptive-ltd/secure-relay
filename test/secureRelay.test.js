@@ -132,6 +132,17 @@ test("relay authenticates the registered instance and routes bounded single-use 
   assert.equal(await relay.submit(token, { ...envelope, challenge: randomBytes(32).toString("base64url") }), "bad");
   assert.equal(await relay.submit(token, { ...envelope, suite:"classical" }), "bad");
   assert(!JSON.stringify(envelope).includes("synthetic-wire-test"));
+  node.send({...good,id:"paired"});
+  const paired=(await node.read()).url.split("/").pop();
+  node.send({type:"claimed",id:"paired",challenge:form.challenge});
+  node.send({...good,id:"barrier"});
+  await node.read();
+  assert.equal((await relay.view(paired)).status,"pending");
+  assert.equal(await relay.submit(paired,envelope),"duplicate");
+  node.send({type:"outcome",id:"paired",challenge:form.challenge,outcome:"complete"});
+  node.send({...good,id:"barrier2"});
+  await node.read();
+  assert.equal((await relay.view(paired)).status,"complete");
   const results = await Promise.all([relay.submit(token, envelope), relay.submit(token, envelope)]);
   assert.deepEqual(results.sort(), ["duplicate", "pending"]);
   const submission = await node.read();

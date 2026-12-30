@@ -43,7 +43,13 @@ test("source lockdown, consent, single winner, independent pins and revocation",
   const id = await a.request(channel,"input","Enter code");
   assert.deepEqual(await peer.poll(channel),{id,kind:"input",prompt:"Enter code"});
   await assert.rejects(peer.poll(channel));
+  const second=await a.request(channel,"input","Another");
+  assert.ok((await peer.call("poll",{channel,request:second})).packet);
+  await a.cancel(channel,second);
+  assert.deepEqual(await peer.call("poll",{channel,request:second}),{});
+  assert.ok((await peer.call("poll",{channel,request:id})).packet);
   await peer.respond(channel,id,"fixture");
+  assert.deepEqual(await peer.call("poll",{channel,request:id}),{});
   assert.deepEqual(await a.result(channel,id),{value:"fixture"});
   await assert.rejects(a.result(channel,id));
   const display=[{type:"warning-alert",text:"Verify destination"},{type:"command",label:"Command",text:"whoami"}];

@@ -286,6 +286,13 @@ function createRelay({ origin, authenticate, permits, logger, mobile, workspaceO
       notify(share);
       audit("secure_relay_shared", share, "open");
       send(client, { type: "shared", id: message.id, url: origin + "/s/" + token, expires });
+    } else if (message.type === "claimed") {
+      // A verified alternate response won at the source. Stop browser input
+      // while retaining the share for an SSH retry or final outcome.
+      const share = owned[0];
+      if (!share || state(share)!=="open" || message.challenge!==share.form.challenge) return;
+      share.status = "pending";
+      if (broker) await broker.outcome(share);
     } else if (message.type === "outcome") {
       const share = owned[0];
       if (!share || state(share) !== "pending") return;

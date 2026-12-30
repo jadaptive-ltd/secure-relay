@@ -108,6 +108,12 @@ function install(app,origin,storage,identity,sharedHost=false,
     }
     if (op === "poll") {
       check(p.role === "recipient");
+      // A notification can refer to a request other than the queue head.
+      if (p.request !== undefined) {
+        check(validId(p.request));
+        const row = await registry.get(p.request);
+        return row && row.channel === p.channel && !row.response ? {packet:row.request} : {};
+      }
       const r = await registry.poll(p.channel);
       return r ? {packet:r.request} : {};
     }

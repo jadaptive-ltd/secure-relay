@@ -51,7 +51,8 @@ struct Home:View {
         }
         let prefix="https://activation.jadaptive.com/relay/request#"
         let id=url.fragment ?? ""
-        linked = url.absoluteString==prefix+id && id.utf8.count==43 && id.range(of:"^[A-Za-z0-9_-]+$",options:.regularExpression) != nil ? id : ""
+        let valid = id.range(of:"^[A-Za-z0-9_-]{43}([.][A-Za-z0-9_-]{43})?$",options:.regularExpression) != nil
+        linked = url.absoluteString==prefix+id && valid ? String(id.prefix(43)) : ""
         pollTime=0
     }
     @State var pollTime:Int64 = 0
@@ -128,6 +129,22 @@ struct Home:View {
                     Task { await poll() }
                 }
                 try? await Task.sleep(for:.seconds(1))
+            }
+        }
+        .task(id:prompt?.id) {
+            guard let p=prompt else {return}
+            while !Task.isCancelled {
+                do {
+                    try await Task.sleep(for:.seconds(4))
+                    guard foreground && !busy else {continue}
+                    let packet=try client(p.pin).packet("poll",["request":p.id])
+                    if try await Transport.post(p.pin,packet)==nil, prompt?.id==p.id, !busy {
+                        prompt=nil
+                        secret=""
+                        status="This request was answered or closed elsewhere."
+                        return
+                    }
+                } catch { continue }
             }
         }
         .sheet(isPresented:$scanning) {
@@ -414,7 +431,9 @@ struct Home:View {
             guard foreground && !connecting && !scanning && !busy && offer==nil && prompt==nil else{return}
             do {
                 let c=try client(p)
-                if let packet=try await Transport.post(p,c.packet("poll")) {
+                if let linked, (linked.isEmpty || owner(p)?.grant != "workspace") { continue }
+                let fields:Object = linked.map { ["request":$0] } ?? [:]
+                if let packet=try await Transport.post(p,c.packet("poll",fields)) {
                     let t=try c.open(packet)
                     guard owner(p) != nil,foreground,!connecting && !scanning,!busy,offer==nil,prompt==nil,Vault.available(t) else {continue}
                     if let linked, (linked != t.id || owner(p)?.grant != "workspace") { continue }

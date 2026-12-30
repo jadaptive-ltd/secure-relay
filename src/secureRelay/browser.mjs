@@ -15,7 +15,7 @@ const outcomes = {
   cancelled: "The interaction was cancelled.",
   expired: "This link has expired.",
   unavailable: "The instance is no longer connected.",
-  pending: "Waiting for the instance to process your response…",
+  pending: "Waiting for the instance to process the response…",
   duplicate: "That response is already being processed.",
   failed: "The interaction failed.",
   connection_failed: "The SSH connection to the server failed.",
@@ -61,6 +61,11 @@ function update(result) {
   current = result;
   title.textContent = result.form.title;
   present(description, result.form, result.reminderScope);
+  if (location.hash === "#paired") {
+    const hint=document.createElement("p");
+    hint.textContent="Respond here or on your paired phone. Only the first valid response is used.";
+    description.append(hint);
+  }
   if (Number.isFinite(result.expires)) showDeadline(result);
   status.textContent = retry ? "The instance requested another response." : "";
   form.replaceChildren();
