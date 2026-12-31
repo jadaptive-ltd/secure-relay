@@ -1,0 +1,40 @@
+name: TestFlight
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: secure-relay-testflight
+  cancel-in-progress: false
+jobs:
+  upload:
+    if: github.repository == 'jadaptive-ltd/secure-relay' && github.ref == 'refs/heads/main'
+    environment: testflight
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Prepare hosted iOS application
+        env:
+          FIREBASE_CONFIG: ${{ secrets.RELAY_IOS_FIREBASE }}
+        run: |
+          xcodebuild -version
+          test "$(xcrun --sdk iphoneos --show-sdk-version | cut -d. -f1)" -ge 26
+          printf '%s' "$FIREBASE_CONFIG" | python3 mobile/ios/prepare-release.py "$RUNNER_TEMP/ios"
+      - name: Sign and archive
+        env:
+          IOS_P12: ${{ secrets.IOS_P12 }}
+          IOS_P12_PASSWORD: ${{ secrets.IOS_P12_PASSWORD }}
+          IOS_PROFILE: ${{ secrets.IOS_PROFILE }}
+        run: bash mobile/ios/testflight.sh archive
+      - name: Upload to App Store Connect
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY: ${{ secrets.ASC_KEY }}
+        run: bash mobile/ios/testflight.sh upload
+      - name: Remove temporary keychain and signing material
+        if: always()
+        run: bash mobile/ios/testflight.sh clean

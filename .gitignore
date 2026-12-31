@@ -18,3 +18,8 @@ xcuserdata/
 DerivedData/
 google-services.json
 *firebase-adminsdk*.json
+GoogleService-Info.plist
+*.p8
+*.p12
+*.mobileprovision
+*.xcarchive/
