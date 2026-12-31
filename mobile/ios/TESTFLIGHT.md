@@ -38,3 +38,8 @@ delivery by themselves.
 The upload uses Xcode's App Store Connect export destination. Check processing
 and export compliance in App Store Connect before assigning the build to an
 internal TestFlight group. Uploading does not submit an App Store release.
+
+The hosted archive merges `TestFlight-Info.plist` into the generated Info.plist.
+Jadaptive has declared that this version uses no non-exempt encryption.
+Reassess this declaration when changing cryptography or bundled dependencies.
+The workflow checks the signed archive for the Boolean value before upload.

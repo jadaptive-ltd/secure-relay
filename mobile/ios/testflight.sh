@@ -35,8 +35,11 @@ archive)
     xcodebuild -project "$RUNNER_TEMP/ios/SecureRelay.xcodeproj" -scheme SecureRelay \
         -destination 'generic/platform=iOS' -configuration Release -archivePath "$archive" \
         DEVELOPMENT_TEAM="$team" CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="Apple Distribution" \
+        INFOPLIST_FILE="$PWD/mobile/ios/TestFlight-Info.plist" \
         PROVISIONING_PROFILE_SPECIFIER="$profile_name" CURRENT_PROJECT_VERSION="$build" archive
-    codesign --verify --strict "$archive/Products/Applications/SecureRelay.app"
+    app="$archive/Products/Applications/SecureRelay.app"
+    codesign --verify --strict "$app"
+    test "$(plutil -extract ITSAppUsesNonExemptEncryption raw -expect bool -o - "$app/Info.plist")" = false
     ;;
 upload)
     : "${ASC_KEY:?}" "${ASC_KEY_ID:?}" "${ASC_ISSUER_ID:?}"
