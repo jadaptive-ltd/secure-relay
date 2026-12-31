@@ -22,7 +22,7 @@ if (ent.get("aps-environment") != "production"
         or not ent.get("com.apple.developer.associated-domains")
         or not ent.get("com.apple.developer.usernotifications.time-sensitive")):
     sys.exit("Enable push, associated domains and time-sensitive notifications, then regenerate the profile")
-identifier = str(uuid.UUID(profile["UUID"])).upper()
+identifier = str(uuid.UUID(profile["UUID"]))
 options = {
     "destination": "upload",
     "method": "app-store-connect",
@@ -30,7 +30,7 @@ options = {
     "signingCertificate": "Apple Distribution",
     "teamID": team,
     "manageAppVersionAndBuildNumber": False,
-    "provisioningProfiles": {bundle: identifier},
+    "provisioningProfiles": {bundle: profile["Name"]},
 }
 (directory / "ExportOptions.plist").write_bytes(plistlib.dumps(options))
 (directory / "uuid").write_text(identifier)

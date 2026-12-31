@@ -19,6 +19,7 @@ archive)
     security cms -D -i "$dir/relay.mobileprovision" > "$dir/profile.plist"
     python3 mobile/ios/export-options.py "$dir" "$team" "$bundle"
     uuid=$(cat "$dir/uuid")
+    profile_name=$(plutil -extract Name raw -o - "$dir/profile.plist")
     mkdir -p "$profiles"
     cp "$dir/relay.mobileprovision" "$profiles/$uuid.mobileprovision"
     pass=$(openssl rand -hex 32)
@@ -34,7 +35,7 @@ archive)
     xcodebuild -project "$RUNNER_TEMP/ios/SecureRelay.xcodeproj" -scheme SecureRelay \
         -destination 'generic/platform=iOS' -configuration Release -archivePath "$archive" \
         DEVELOPMENT_TEAM="$team" CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="Apple Distribution" \
-        PROVISIONING_PROFILE_SPECIFIER="$uuid" CURRENT_PROJECT_VERSION="$build" archive
+        PROVISIONING_PROFILE_SPECIFIER="$profile_name" CURRENT_PROJECT_VERSION="$build" archive
     codesign --verify --strict "$archive/Products/Applications/SecureRelay.app"
     ;;
 upload)
