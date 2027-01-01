@@ -34,9 +34,9 @@ archive)
     build=$((1000 + GITHUB_RUN_NUMBER * 100 + GITHUB_RUN_ATTEMPT))
     xcodebuild -project "$RUNNER_TEMP/ios/SecureRelay.xcodeproj" -scheme SecureRelay \
         -destination 'generic/platform=iOS' -configuration Release -archivePath "$archive" \
-        DEVELOPMENT_TEAM="$team" CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="Apple Distribution" \
-        INFOPLIST_FILE="$PWD/mobile/ios/TestFlight-Info.plist" \
-        PROVISIONING_PROFILE_SPECIFIER="$profile_name" CURRENT_PROJECT_VERSION="$build" archive
+        RELAY_TEAM="$team" RELAY_STYLE=Manual RELAY_IDENTITY="Apple Distribution" \
+        RELAY_INFO="$PWD/mobile/ios/TestFlight-Info.plist" \
+        RELAY_PROFILE="$profile_name" RELAY_BUILD="$build" archive
     app="$archive/Products/Applications/SecureRelay.app"
     codesign --verify --strict "$app"
     test -f "$app/GoogleService-Info.plist"

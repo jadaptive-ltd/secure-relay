@@ -1,5 +1,6 @@
 """Prepare a disposable copy of the Xcode project for the hosted TestFlight build."""
 import plistlib
+import re
 import shutil
 import sys
 from pathlib import Path
@@ -58,6 +59,21 @@ for anchor, addition in [
     if text.count(anchor) != 1:
         sys.exit("Unexpected Xcode project layout")
     text = text.replace(anchor, anchor + addition)
+# Scope archive settings to the app. Global provisioning/profile overrides
+# also reach Swift package resource bundles, which cannot use app profiles.
+anchor = "PRODUCT_BUNDLE_IDENTIFIER = com.jadaptive.relay;"
+if text.count(anchor) != 2:
+    sys.exit("Unexpected app target settings")
+text = text.replace(anchor, anchor + """
+                PROVISIONING_PROFILE_SPECIFIER = "$(RELAY_PROFILE)";
+                CODE_SIGN_STYLE = "$(RELAY_STYLE)";
+                CODE_SIGN_IDENTITY = "$(RELAY_IDENTITY)";
+                DEVELOPMENT_TEAM = "$(RELAY_TEAM)";
+                INFOPLIST_FILE = "$(RELAY_INFO)";
+""")
+text, versions = re.subn(r"CURRENT_PROJECT_VERSION = [0-9]+;", 'CURRENT_PROJECT_VERSION = "$(RELAY_BUILD)";', text)
+if versions != 2:
+    sys.exit("Unexpected version settings")
 phase = text.index("isa = PBXFrameworksBuildPhase;")
 files = text.index("files = (", phase) + len("files = (")
 project.write_text(text[:files] + f"\n\t\t\t\t{link}," + text[files:])
