@@ -13,6 +13,13 @@ function sender(project,auth) {
     if (seconds<1) return;
     const message = {token,data:{event:"pending"},android:{
       priority:"HIGH",ttl:seconds+"s",collapse_key:"pending"
+    },apns:{
+      headers:{"apns-push-type":"alert","apns-priority":"10","apns-collapse-id":"pending",
+        "apns-expiration":String(Math.floor(Math.min(exp,Date.now()+300000)/1000))},
+      payload:{aps:{
+        alert:{title:"Secure Relay",body:"A request is waiting for your response."},
+        sound:"default","interruption-level":"time-sensitive"
+      }}
     }};
     const response = await fetch(url,{method:"POST",redirect:"error",
       headers:{authorization:headers.get("authorization"),"content-type":"application/json"},

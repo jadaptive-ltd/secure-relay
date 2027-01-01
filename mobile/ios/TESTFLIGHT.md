@@ -32,8 +32,18 @@ a fresh number. Only run the latest release revision.
 
 The repository secret `RELAY_IOS_FIREBASE` contains the iOS Firebase client
 plist. Do not use an APNs signing key or service account file. The hosted
-project includes the plist and entitlements. These do not implement push
-delivery by themselves.
+project links Firebase Messaging and includes the plist and entitlements.
+Configure a production APNs key for this bundle in the matching Firebase project.
+
+## Check push delivery on a physical device
+
+Pair a Jadaptive workspace, enable Request notifications and accept the system
+prompt. Confirm that Settings allows Time Sensitive Notifications. Lock the
+device and send a Playground request. Check for a generic alert with no
+request content. Tap to fetch the live queue. Repeat with a request answered
+elsewhere before opening the alert and verify no stale form is shown.
+Turn alerts off while online and verify a new request only appears on open.
+Standalone builds and QR pairings use foreground polling.
 
 The upload uses Xcode's App Store Connect export destination. Check processing
 and export compliance in App Store Connect before assigning the build to an

@@ -1,6 +1,6 @@
 # Jadaptive Secure Relay for iOS and Android
 
-These GPL-3.0-only apps are v2 recipients. Use a test relay and disposable data until physical-device checks are complete. The apps check for requests while open. For Command Bridge, choose **Connect to relay** and **Jadaptive hosted relay** to open Activation on your phone. For a standalone server, use QR pairing. Android offers optional alerts for Jadaptive hosted workspaces on Firebase-configured builds.
+These GPL-3.0-only apps are v2 recipients. Use a test relay and disposable data until physical-device checks are complete. The apps check for requests while open. For Command Bridge, choose **Connect to relay** and **Jadaptive hosted relay** to open Activation on your phone. For a standalone server, use QR pairing. Android and hosted iOS builds offer optional alerts for Jadaptive hosted workspaces on Firebase-configured builds.
 
 <img src="screenshots/ios-home.png" width="270" alt="iOS first launch"> <img src="screenshots/ios-input.png" width="270" alt="iOS confidential input with a synthetic request">
 
@@ -74,7 +74,7 @@ signing conflict, use another device or emulator instead of uninstalling.
 
 The full-bleed master is `relay-icon.svg`. Export at 1024 × 1024 in RGB without alpha for the iOS AppIcon catalogue. iOS uses the app icon for notifications. Android uses separate adaptive foreground and background layers, with a monochrome layer on API 33 and above. Use `R.drawable.ic_stat_relay` for the notification small icon. The manifest also declares it as the Firebase Messaging default for future integration. Standalone connections continue polling.
 
-## Hosted Android alerts
+## Hosted Android and iOS alerts
 
 For local Android builds place the matching Firebase client configuration in
 `android/app/google-services.json` before Gradle configuration. The official
@@ -86,7 +86,11 @@ Default Credentials with FCM send permission. A mounted service account
 file can be referenced by GOOGLE_APPLICATION_CREDENTIALS. Leave
 RELAY_FCM_PROJECT unset to disable registration and sending.
 
-After pairing, enable Request notifications and grant Android permission.
+For iOS, see [TestFlight setup](ios/TESTFLIGHT.md). Hosted builds use
+Firebase Messaging with APNs. Alerts are marked time-sensitive and contain
+only a generic prompt. iOS controls delivery and Focus preferences.
+
+After pairing, enable Request notifications and grant notification permission.
 The app signs a push operation with the workspace recipient key. The fcm
 field is the current token or an empty string to unsubscribe. Registrations
 expire after 30 days without renewal. The app checks for changes while open

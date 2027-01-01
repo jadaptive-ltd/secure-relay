@@ -9,6 +9,9 @@ let canvasColor = Color(red:0.063,green:0.075,blue:0.08)
 let panel = Color(red:0.11,green:0.134,blue:0.138)
 
 @main struct SecureRelay:App {
+    #if canImport(FirebaseMessaging)
+    @UIApplicationDelegateAdaptor(HostedPush.self) private var push
+    #endif
     var body:some Scene { WindowGroup { Home().preferredColorScheme(.dark).tint(emerald) } }
 }
 
@@ -18,6 +21,9 @@ enum LinkState:String {
     case partial="Node unavailable"
 }
 struct Home:View {
+    #if canImport(FirebaseMessaging)
+    @EnvironmentObject private var push:HostedPush
+    #endif
     @Environment(\.scenePhase) var phase
     @AppStorage("pins") var stored = Data()
     @Environment(\.openURL) var openURL
@@ -111,6 +117,16 @@ struct Home:View {
                 Image(systemName:"lock.shield").font(.largeTitle).foregroundStyle(emerald)
             }
         }
+        #if canImport(FirebaseMessaging)
+        .task(id:"\(foreground)-\(push.revision)-\(pins.map(\.id))") {
+            if foreground { await push.sync(pins) }
+        }
+        .onChange(of:push.wake) {
+            if prompt == nil { linked=nil }
+            workspaceCache.removeAll()
+            pollTime=0
+        }
+        #endif
         .onOpenURL { openLink($0) }
         .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
             if let url=activity.webpageURL { openLink(url) }
@@ -243,6 +259,11 @@ struct Home:View {
             }
         } else {
             ForEach(pins) { p in relayCard(p) }
+            #if canImport(FirebaseMessaging)
+            if pins.contains(where:HostedPush.hosted) {
+                card { HostedAlerts(push:push) }
+            }
+            #endif
             if linked==nil && pins.allSatisfy({ states[$0.id] == .connected }) {
                 Label("No pending requests",systemImage:"tray").foregroundStyle(.secondary)
             }
@@ -481,6 +502,9 @@ struct Home:View {
         do {
             stored=try JSONEncoder().encode(pins.filter{$0.id != p.id})
             defer {Vault.remove(p)}
+            #if canImport(FirebaseMessaging)
+            try await push.remove(p)
+            #endif
             if p.grant != "workspace" { _=try await Transport.post(p,Vault.load(p).packet("revoke")) }
         } catch { status="Removed locally. Revoke the channel at the relay too." }
     }

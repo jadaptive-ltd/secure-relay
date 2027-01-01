@@ -28,6 +28,10 @@ extra = 0
 with project.open("w") as out:
     for line in lines:
         out.write(line)
+        if "App.swift" in line:
+            out.write(line.replace("App.swift", "HostedPush.swift")
+                      .replace("A134045B5113EB3E0C1B31C6", "FA1000000000000000000004")
+                      .replace("1AE9742D19A96F1F5ABFAFAF", "FA1000000000000000000005"))
         if "RelayForm.html" in line:
             out.write(line.replace("RelayForm.html", "GoogleService-Info.plist")
                       .replace("text.html", "text.plist.xml")
@@ -36,3 +40,27 @@ with project.open("w") as out:
             extra += 1
 if extra != 4:
     sys.exit("Unexpected Xcode resources layout")
+
+# Keep Firebase out of standalone and screenshot builds.
+text = project.read_text()
+package = "FA1000000000000000000001"
+product = "FA1000000000000000000002"
+link = "FA1000000000000000000003"
+for anchor, addition in [
+    ("objects = {", f"""
+        {package} = {{isa = XCRemoteSwiftPackageReference; repositoryURL = "https://github.com/firebase/firebase-ios-sdk.git"; requirement = {{kind = exactVersion; version = 12.12.0; }}; }};
+        {product} = {{isa = XCSwiftPackageProductDependency; package = {package}; productName = FirebaseMessaging; }};
+        {link} = {{isa = PBXBuildFile; productRef = {product}; }};
+    """),
+    ("isa = PBXProject;", f"\n\t\t\tpackageReferences = ({package},);"),
+    ("isa = PBXNativeTarget;", f"\n\t\t\tpackageProductDependencies = ({product},);"),
+]:
+    if text.count(anchor) != 1:
+        sys.exit("Unexpected Xcode project layout")
+    text = text.replace(anchor, anchor + addition)
+phase = text.index("isa = PBXFrameworksBuildPhase;")
+files = text.index("files = (", phase) + len("files = (")
+project.write_text(text[:files] + f"\n\t\t\t\t{link}," + text[files:])
+swiftpm = project.parent / "project.xcworkspace/xcshareddata/swiftpm"
+swiftpm.mkdir(parents=True, exist_ok=True)
+shutil.copyfile(source / "Hosted.resolved", swiftpm / "Package.resolved")

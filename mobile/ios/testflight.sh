@@ -39,6 +39,10 @@ archive)
         PROVISIONING_PROFILE_SPECIFIER="$profile_name" CURRENT_PROJECT_VERSION="$build" archive
     app="$archive/Products/Applications/SecureRelay.app"
     codesign --verify --strict "$app"
+    test -f "$app/GoogleService-Info.plist"
+    codesign -d --entitlements - "$app" > "$dir/entitlements.plist"
+    test "$(plutil -extract aps-environment raw -o - "$dir/entitlements.plist")" = production
+    test "$(/usr/libexec/PlistBuddy -c "Print :com.apple.developer.usernotifications.time-sensitive" "$dir/entitlements.plist")" = true
     test "$(plutil -extract ITSAppUsesNonExemptEncryption raw -expect bool -o - "$app/Info.plist")" = false
     ;;
 upload)

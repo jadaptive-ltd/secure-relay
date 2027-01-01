@@ -16,7 +16,15 @@ test("FCM sends only an expiring hint and distinguishes invalid tokens from outa
   const http=t.mock.method(global,"fetch",async(url,options)=>{
     assert.equal(url,"https://fcm.googleapis.com/v1/projects/example-project/messages:send");
     const {message}=JSON.parse(options.body);
-    assert.deepEqual(message,{token,data:{event:"pending"},android:{
+    const expiration=message.apns.headers["apns-expiration"];
+    const remaining=Number(expiration)-Math.floor(Date.now()/1000);
+    assert.ok(remaining>0 && remaining<=60);
+    assert.deepEqual(message,{apns:{
+      headers:{"apns-push-type":"alert","apns-priority":"10","apns-collapse-id":"pending",
+        "apns-expiration":expiration},
+      payload:{aps:{alert:{title:"Secure Relay",body:"A request is waiting for your response."},
+        sound:"default","interruption-level":"time-sensitive"}}
+    },token,data:{event:"pending"},android:{
       priority:"HIGH",collapse_key:"pending",ttl:message.android.ttl}});
     assert.match(message.android.ttl,/^[1-9][0-9]?s$/);
     return result;
