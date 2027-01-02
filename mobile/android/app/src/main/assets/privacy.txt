@@ -14,7 +14,7 @@ Optional browser notifications: subscription endpoint, subscription keys, device
 
 Mobile permissions and storage
 
-The app uses the network to connect to your chosen relay, the camera to scan pairing QR codes locally, and operating-system biometric authentication to confirm positive responses. Camera images are not uploaded by the app. We do not receive your fingerprint, face image or biometric template. The requesting application receives a signed response, not biometric attestation.
+The app uses the network to connect to your chosen relay, the camera to scan pairing QR codes locally, and operating-system biometric authentication to confirm positive responses when available. Without a supported sensor or enrolled biometrics, you can submit directly. Camera images are not uploaded by the app. We do not receive your fingerprint, face image or biometric template. The requesting application receives a signed response, not biometric attestation.
 
 Pairing details, relay addresses, public peer keys, labels and replay-prevention identifiers are stored locally. Private keys are protected by Android Keystore or the iOS device-only Keychain. Android system app backup is disabled. The apps clear confidential input when backgrounded and do not maintain a history of submitted confidential values.
 

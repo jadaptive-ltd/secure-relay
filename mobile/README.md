@@ -10,7 +10,7 @@ These GPL-3.0-only apps are v2 recipients. Use a test relay and disposable data 
 2. On the source, display a fresh v2 QR code. Use `approval` for yes/no requests, `input` for private text, or `both` if necessary. Keep the QR private.
 3. Open Secure Relay and choose **Connect to relay**, then **Scan pairing code**. Check the origin, source signing key and requested access against the trusted application. Give it a distinctive local name and select **Allow and pair**.
 4. Compare the device signing key shown on the phone with the claim on the source. Confirm there before the offer expires. Repeat for additional sources or relays.
-5. Keep the app open. Check the local name, origin, prompt and deadline. Approving or sending requires enrolled biometrics. Denying sends false and cancelling private input sends null. The app clears private input on backgrounding. An unanswered request can return while valid. If delivery is uncertain, request a fresh interaction.
+5. Keep the app open. Check the local name, origin, prompt and deadline. Approving or sending prompts for biometrics when available. Without biometric hardware or enrolment, tapping the action sends the response directly. Denying sends false and cancelling private input sends null. The app clears private input on backgrounding. An unanswered request can return while valid. If delivery is uncertain, request a fresh interaction.
 
 ### Android on a private LAN
 
@@ -22,7 +22,7 @@ See [Maverick SSH MCP setup](https://github.com/jadaptive-ltd/maverick-ssh-mcp/b
 
 **Remove** deletes the local pairing and attempts signed channel revocation. If offline, disable the channel at the relay and remove the source pin. For a lost phone, disable its registered identities at each relay, remove the corresponding pins and pair again. A new installation cannot recover the old keys from the relay.
 
-Each origin and channel gets distinct keys. iOS stores CryptoKit private key material in the unlocked, device-only Keychain. Android uses Android Keystore signing and agreement keys. The app asks for biometrics before a positive response. This check is local to the app. The source receives a signed response and no biometric attestation.
+Each origin and channel gets distinct keys. iOS stores CryptoKit private key material in the unlocked, device-only Keychain. Android uses Android Keystore signing and agreement keys. For a positive response the app uses enrolled biometrics where available. Android prefers strong biometrics and accepts other supported biometric sensors if no strong biometric is set up. There is no device PIN or passcode fallback. Cancelling or failing a prompt, biometric lockout and unexpected verification errors do not authorise a response. This check is local to the app. The source receives a signed response and no biometric attestation.
 
 ## Build and test
 
@@ -47,7 +47,7 @@ node mobile/shared/fixture.cjs check "$D/fixture.json" "$D/swift-reply"
 
 The shared tests check QR proof, request decryption, tamper and expiry rejection, then have the reference source verify and decrypt the native reply. Android instrumentation separately exercises signing and key agreement in Android Keystore, isolation, replay state and key removal.
 
-Before release, test both platforms on physical devices with real cameras and enrolled biometrics. Check refusal, cancellation, lock and unlock, process termination, relay revocation, expired requests and two identically named sources on different relays. Test each grant with the Java and Node sources. Never use production credentials for these checks.
+Before release, test both platforms on physical devices with real cameras, both with and without biometrics enrolled. Verify that an explicit approval succeeds without enrolment and cancellation of an authentication prompt sends nothing. Check refusal, cancellation, lock and unlock, process termination, relay revocation, expired requests and two identically named sources on different relays. Test each grant with the Java and Node sources. Never use production credentials for these checks.
 
 ## Jadaptive workspace
 

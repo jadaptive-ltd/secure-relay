@@ -7,6 +7,8 @@ import android.content.ClipboardManager
 import androidx.activity.compose.BackHandler
 import android.view.WindowManager
 import androidx.activity.compose.setContent
+import androidx.biometric.BiometricManager
+import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_WEAK
 import androidx.biometric.BiometricPrompt
 import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG
 import androidx.fragment.app.FragmentActivity
@@ -38,6 +40,19 @@ internal enum class LinkState(val title:String) {
     CHECKING("Checking connection…"), CONNECTED("Connected"), EMPTY("Registered"),
     SETUP("Finish setup"), UNAVAILABLE("Relay unavailable"), UNKNOWN("Unable to verify connection"),
     PARTIAL("Node unavailable")
+}
+
+// Only a preflight finding of absent hardware or enrolment can skip the prompt.
+internal fun responseAuthenticator(check:(Int)->Int):Int? {
+    for (kind in listOf(BIOMETRIC_STRONG, BIOMETRIC_WEAK)) {
+        when (check(kind)) {
+            BiometricManager.BIOMETRIC_SUCCESS -> return kind
+            BiometricManager.BIOMETRIC_ERROR_NO_HARDWARE,
+            BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED -> continue
+            else -> return null
+        }
+    }
+    return 0
 }
 
 class MainActivity:FragmentActivity() {
@@ -97,17 +112,26 @@ class MainActivity:FragmentActivity() {
         setContent { MaterialTheme(colorScheme=colors) { Screen() } }
     }
     private fun authenticate(action:()->Unit) {
+        val kind=responseAuthenticator(BiometricManager.from(this)::canAuthenticate)
+        if(kind==null) {
+            message="Biometric verification unavailable. Try again."
+            return
+        }
+        if(kind==0) {
+            if(active) action()
+            return
+        }
         val auth=BiometricPrompt(this,mainExecutor,object:BiometricPrompt.AuthenticationCallback(){
             override fun onAuthenticationSucceeded(result:BiometricPrompt.AuthenticationResult) {
                 if(active)action()
             }
             override fun onAuthenticationError(code:Int,text:CharSequence) {
                 secret=""
-                message="Verification required. Check biometric enrolment or try again."
+                message="Biometric verification cancelled or unsuccessful. Response not sent."
             }
         })
         auth.authenticate(BiometricPrompt.PromptInfo.Builder().setTitle("Secure Relay")
-            .setSubtitle("Confirm your response").setAllowedAuthenticators(BIOMETRIC_STRONG)
+            .setSubtitle("Confirm your response").setAllowedAuthenticators(kind)
             .setNegativeButtonText("Go back").build())
     }
 

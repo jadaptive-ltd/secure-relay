@@ -478,9 +478,26 @@ struct Home:View {
         busy=true;status=""
         defer { busy=false; secret="" }
         if positive {
-            let ok=try? await LAContext().evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics,
-                localizedReason:"Confirm your response to "+p.pin.name)
-            guard ok==true else {status="Biometric verification required.";return}
+            let context = LAContext()
+            let policy = LAPolicy.deviceOwnerAuthenticationWithBiometrics
+            context.localizedFallbackTitle = ""
+            var error: NSError?
+            if context.canEvaluatePolicy(policy, error:&error) {
+                let ok = try? await context.evaluatePolicy(policy,
+                    localizedReason:"Confirm your response to "+p.pin.name)
+                guard ok == true else {
+                    status="Biometric verification cancelled or unsuccessful. Response not sent."
+                    return
+                }
+            } else {
+                // Never treat lockout, cancellation or unknown errors as absent enrolment.
+                switch (error as? LAError)?.code {
+                case .biometryNotAvailable, .biometryNotEnrolled, .passcodeNotSet: break
+                default:
+                    status="Biometric verification unavailable. Try again."
+                    return
+                }
+            }
         }
         guard prompt?.id==p.id,clockMS<p.exp else{return}
         prompt=nil
