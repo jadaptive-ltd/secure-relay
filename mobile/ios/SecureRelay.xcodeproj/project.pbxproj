@@ -232,7 +232,7 @@
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
-				MARKETING_VERSION = 0.4.0;
+				MARKETING_VERSION = 1.0;
 				CODE_SIGN_ENTITLEMENTS = Relay/SecureRelay.entitlements;
 				PRODUCT_BUNDLE_IDENTIFIER = com.jadaptive.relay;
 				SDKROOT = iphoneos;
@@ -257,7 +257,7 @@
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
-				MARKETING_VERSION = 0.4.0;
+				MARKETING_VERSION = 1.0;
 				CODE_SIGN_ENTITLEMENTS = Relay/SecureRelay.entitlements;
 				PRODUCT_BUNDLE_IDENTIFIER = com.jadaptive.relay;
 				SDKROOT = iphoneos;

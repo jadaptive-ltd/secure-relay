@@ -16,7 +16,7 @@ android {
         versionCode = providers.gradleProperty("relayVersionCode").orNull?.toInt()?.also {
             require(it in 7..2100000000)
         } ?: 6
-        versionName = "0.4.0"
+        versionName = "1.0.0"
     }
     buildFeatures { compose = true; buildConfig = true }
     compileOptions {
